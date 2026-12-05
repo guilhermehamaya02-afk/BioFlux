@@ -3,13 +3,23 @@
    A interface fala só com `DB` — trocar por uma API REST depois é local.
    ========================================================================== */
 
-const STORE_KEY = 'bioflux:v1';
+const STORE_KEY = 'bioflux:v2';
+const DATA_VERSION = 2;
+const TERMS_VERSION = '1.0';
+const TERMS_DATE = '2026-12-05';
 const DAY = 86400000;
 
 const CATEGORIES = {
-  reagente: { label: 'Reagente', plural: 'Reagentes', cls: 'cat-reagente', color: 'var(--accent)' },
-  teste: { label: 'Teste rápido', plural: 'Testes rápidos', cls: 'cat-teste', color: 'var(--slate)' },
-  insumo: { label: 'Insumo', plural: 'Insumos', cls: 'cat-insumo', color: '#C9963E' },
+  reagente: { label: 'Reagente', plural: 'Reagentes', cls: 'cat-reagente', color: 'var(--c1)' },
+  teste: { label: 'Teste rápido', plural: 'Testes rápidos', cls: 'cat-teste', color: 'var(--c2)' },
+  insumo: { label: 'Insumo', plural: 'Insumos', cls: 'cat-insumo', color: 'var(--c3)' },
+};
+
+/* situação do acesso de uma empresa cliente */
+const COMPANY_STATUS = {
+  ativa: { label: 'Ativa', tag: 'ok', desc: 'Usuários entram normalmente' },
+  pendente: { label: 'Aguardando pagamento', tag: 'warn', desc: 'Libera ao confirmar o pagamento' },
+  suspensa: { label: 'Bloqueada', tag: 'crit', desc: 'Login bloqueado pela equipe BioFlux' },
 };
 
 const STORAGE_TEMPS = ['2–8 °C', '15–30 °C', '−20 °C', 'Ambiente'];
@@ -69,16 +79,28 @@ function seed() {
       prefs: { expiryAlertDays: 30, autoBackup: 'desligado', lastBackup: d(-48) },
       suspendReason: 'Fatura de outubro em aberto há 35 dias',
     },
+    {
+      id: 'c_hemolab', name: 'HemoLab Análises', legal: 'HemoLab Análises Clínicas Ltda.',
+      cnpj: '11.222.333/0001-81', city: 'Ribeirão Preto — SP', address: 'Av. Presidente Vargas, 1450',
+      phone: '(16) 3610-2200', email: 'contato@hemolab.com.br', rt: 'Dr. Paulo Siqueira — CRBM 14.021',
+      license: '—', plan: 'profissional', status: 'pendente', since: d(-1),
+      modules: { ...allModules }, card: null,
+      prefs: { expiryAlertDays: 30, autoBackup: 'diario', lastBackup: null },
+      suspendReason: 'Cadastro novo — aguardando o primeiro pagamento',
+      signup: { at: d(-1), terms: TERMS_VERSION, privacy: TERMS_VERSION, marketing: false, representative: true },
+    },
   ];
 
   const users = [
-    { id: 'u_root', name: 'Administrador BioFlux', email: 'admin@bioflux.app', role: 'superadmin', companyId: null, active: true },
+    { id: 'u_owner', name: 'Proprietário BioFlux', email: 'dono@bioflux.app', role: 'proprietario', companyId: null, active: true },
+    { id: 'u_root', name: 'Lucas Andrade', email: 'suporte@bioflux.app', role: 'superadmin', companyId: null, active: true },
     { id: 'u_marina', name: 'Marina Lopes', email: 'marina@vitalis.lab', role: 'gestor', companyId: 'c_vitalis', active: true },
     { id: 'u_rafael', name: 'Rafael Nunes', email: 'rafael@vitalis.lab', role: 'tecnico', companyId: 'c_vitalis', active: true },
     { id: 'u_ana', name: 'Ana Prado', email: 'ana@vitalis.lab', role: 'leitor', companyId: 'c_vitalis', active: true },
     { id: 'u_carlos', name: 'Carlos Mendes', email: 'carlos@biocentro.med.br', role: 'gestor', companyId: 'c_biocentro', active: true },
     { id: 'u_lia', name: 'Lia Fonseca', email: 'lia@biocentro.med.br', role: 'tecnico', companyId: 'c_biocentro', active: true },
     { id: 'u_julia', name: 'Júlia Reis', email: 'julia@saolucas.com.br', role: 'gestor', companyId: 'c_saolucas', active: true },
+    { id: 'u_paulo', name: 'Paulo Siqueira', email: 'paulo@hemolab.com.br', role: 'gestor', companyId: 'c_hemolab', active: true },
   ];
 
   // [nome, categoria, unidade, fabricante, temp, mínimo, consumo diário médio, validade em dias]
@@ -109,7 +131,7 @@ function seed() {
   const r = rng(42);
   const techs = { c_vitalis: ['u_rafael', 'u_marina'], c_biocentro: ['u_lia', 'u_carlos'], c_saolucas: ['u_julia'] };
 
-  companies.forEach((c, ci) => {
+  companies.filter((c) => techs[c.id]).forEach((c, ci) => {
     const subset = ci === 0 ? catalog : catalog.filter((_, i) => i % (ci + 1) === 0);
     subset.forEach((row, i) => {
       const [name, category, unit, maker, temp, min, rate, validity] = row;
@@ -145,6 +167,10 @@ function seed() {
 
   const invoices = [];
   companies.forEach((c) => {
+    if (c.status === 'pendente') {
+      invoices.push({ id: uid('f'), companyId: c.id, number: `BF-${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}-${c.id.slice(2, 5).toUpperCase()}`, date: d(-1), amount: PLANS[c.plan].price, status: 'em aberto' });
+      return;
+    }
     for (let m = 0; m < 5; m++) {
       const dt = new Date(today); dt.setMonth(dt.getMonth() - m); dt.setDate(5);
       const open = c.status === 'suspensa' && m <= 1;
@@ -153,9 +179,11 @@ function seed() {
   });
 
   return {
-    version: 1, createdAt: new Date(now).toISOString(),
-    companies, users, items, movements, invoices,
+    version: DATA_VERSION, createdAt: new Date(now).toISOString(),
+    platform: { paymentsEnabled: false, paymentsChangedAt: null, gateway: null },
+    companies, users, items, movements, invoices, privacyRequests: [],
     audit: [
+      { id: uid('a'), date: d(-1), userId: 'u_paulo', companyId: 'c_hemolab', action: 'Conta criada', detail: `Aceite dos Termos v${TERMS_VERSION} e da Política de Privacidade v${TERMS_VERSION}` },
       { id: uid('a'), date: d(-2), userId: 'u_root', companyId: 'c_saolucas', action: 'Empresa suspensa', detail: 'Inadimplência — fatura de outubro' },
       { id: uid('a'), date: d(-6), userId: 'u_root', companyId: 'c_biocentro', action: 'Módulo desativado', detail: 'Exportação de relatórios (plano Essencial)' },
       { id: uid('a'), date: d(-11), userId: 'u_marina', companyId: 'c_vitalis', action: 'Usuário convidado', detail: 'ana@vitalis.lab como Leitor' },
@@ -167,7 +195,7 @@ const DB = {
   data: null,
   load() {
     try { this.data = JSON.parse(localStorage.getItem(STORE_KEY)); } catch { this.data = null; }
-    if (!this.data || this.data.version !== 1) { this.data = seed(); this.save(); }
+    if (!this.data || this.data.version !== DATA_VERSION) { this.data = seed(); this.save(); }
     return this.data;
   },
   save() { localStorage.setItem(STORE_KEY, JSON.stringify(this.data)); },
@@ -206,6 +234,17 @@ const DB = {
     this.data.movements.push(m);
     this.save();
     return m;
+  },
+
+  platformStaff() { return this.data.users.filter((u) => !u.companyId); },
+  openInvoices(cid) { return this.data.invoices.filter((f) => f.companyId === cid && f.status === 'em aberto'); },
+
+  /* baixa das faturas em aberto e liberação do acesso */
+  settleAndRelease(cid, how) {
+    const c = this.company(cid);
+    this.openInvoices(cid).forEach((f) => { f.status = 'paga'; f.paidAt = new Date().toISOString(); f.settledBy = how; });
+    c.status = 'ativa'; c.suspendReason = '';
+    this.save();
   },
 
   exportCompany(cid) {
