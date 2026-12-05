@@ -129,6 +129,15 @@ function chartSVG(data) {
 /* ==========================================================================
    01 · Visão geral
    ========================================================================== */
+/* aviso de backup atrasado: os dados só existem neste navegador */
+function backupNotice(c) {
+  if (!c.modules.backup || !DB.itemsOf(c.id).length) return '';
+  const every = { diario: 1, semanal: 7 }[c.prefs.autoBackup] || 7;
+  const ago = c.prefs.lastBackup ? Math.floor((Date.now() - new Date(c.prefs.lastBackup)) / 86400000) : null;
+  if (ago !== null && ago < every) return '';
+  return `<div class="notice warn">${icon('alert')}<div><b>${ago === null ? 'Nenhum backup feito ainda.' : `Último backup há ${plural(ago, 'dia', 'dias')}.`}</b> Os dados ficam só neste computador; sem backup, limpar o navegador apaga tudo.</div><button class="btn sm" data-action="backup-now">${icon('download')}Baixar backup</button></div>`;
+}
+
 function viewOverview(state) {
   const c = Auth.company();
   const m = metrics(c.id);
@@ -146,6 +155,7 @@ function viewOverview(state) {
   ${pageHead('01 / Visão geral', 'Visão geral', `Situação do estoque de ${esc(c.name)} em ${today}.`,
     `${permButton('estoque.movimentar', { label: 'Entrada', ico: 'in', action: 'open-move', attrs: 'data-type="entrada"' })}
      ${permButton('estoque.movimentar', { label: 'Saída', ico: 'out', action: 'open-move', attrs: 'data-type="saida"' })}`)}
+  ${backupNotice(c)}
 
   <section class="attention ${alerts.length ? (crit ? 'crit' : 'warn') : 'ok'}" aria-labelledby="att-title">
     <header>
@@ -184,16 +194,28 @@ function viewOverview(state) {
   <div style="margin-top:20px">${panel('Últimas movimentações', movesTable(m.moves.slice(0, 7)), { label: 'Tab. 2', right: '<button class="btn ghost sm" data-action="goto-moves">Histórico completo →</button>', flush: true })}</div>`;
 }
 
+const MOVE_KIND = {
+  entrada: { label: 'Entrada', ico: 'in' },
+  saida: { label: 'Saída', ico: 'out' },
+  ajuste: { label: 'Ajuste', ico: 'sliders' },
+  estorno: { label: 'Estorno', ico: 'refresh' },
+};
 function movesTable(moves) {
   if (!moves.length) return `<div class="empty">${icon('pulse')}<b>Sem movimentações</b>Nenhum registro para os filtros atuais.</div>`;
-  return `<div class="table-wrap"><table class="t"><thead><tr><th>Data</th><th>Item</th><th>Tipo</th><th class="r">Qtd.</th><th>Responsável</th><th>Observação</th></tr></thead><tbody>
+  const canFix = Auth.can('estoque.movimentar');
+  return `<div class="table-wrap"><table class="t"><thead><tr><th>Data</th><th>Item</th><th>Tipo</th><th class="r">Qtd.</th><th>Responsável</th><th>Observação</th><th><span class="sr-only">Ações</span></th></tr></thead><tbody>
   ${moves.map((m) => {
-    const it = DB.item(m.itemId), u = DB.user(m.userId), isIn = m.type === 'entrada';
-    return `<tr><td class="mono muted nowrap">${fmtDateTime(m.date)}</td>
-      <td><div class="strong">${esc(it?.name || 'Item removido')}</div><div class="sub">${esc(it?.code || '')}</div></td>
-      <td><span class="dir ${isIn ? 'in' : 'out'}">${icon(isIn ? 'in' : 'out')}${isIn ? 'Entrada' : 'Saída'}</span></td>
-      <td class="r mono ${isIn ? 'qty-in' : 'qty-out'}">${isIn ? '+' : '−'}${m.qty}</td>
-      <td>${esc(u?.name || '—')}</td><td class="muted">${esc(m.note) || '—'}</td></tr>`;
+    const it = DB.item(m.itemId), u = DB.user(m.userId);
+    const d = DB.delta(m), plus = d > 0;
+    const k = MOVE_KIND[m.type];
+    const ref = m.reverses ? DB.data.movements.find((x) => x.id === m.reverses) : null;
+    const note = [ref ? `Estorno de ${MOVE_KIND[ref.type].label.toLowerCase()} de ${fmtDateTime(ref.date)}` : '', m.note].filter(Boolean).join(' · ');
+    return `<tr class="${m.reversedBy ? 'reversed' : ''}"><td class="mono muted nowrap">${fmtDateTime(m.date)}</td>
+      <td><div class="strong">${esc(it?.name || 'Item removido')}</div><div class="sub">${esc(it?.code || '')}${m.lot ? ` · lote ${esc(m.lot)}` : ''}</div></td>
+      <td><span class="dir ${plus ? 'in' : 'out'}">${icon(k.ico)}${k.label}</span>${m.reversedBy ? ' <span class="tag neutral">estornado</span>' : ''}</td>
+      <td class="r mono ${plus ? 'qty-in' : 'qty-out'}">${plus ? '+' : '−'}${m.qty}</td>
+      <td>${esc(u?.name || '—')}</td><td class="muted">${esc(note) || '—'}</td>
+      <td class="actions">${canFix && !m.reversedBy && m.type !== 'estorno' ? `<button class="btn ghost sm" data-action="reverse-move" data-id="${m.id}">Estornar</button>` : ''}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 
@@ -363,10 +385,10 @@ function viewSettings(state) {
         <div class="readback" style="grid-template-columns:auto 1fr;margin-bottom:18px"><span class="label">Último backup</span><div><b>${c.prefs.lastBackup ? `${fmtDate(c.prefs.lastBackup)} · ${ago === 0 ? 'hoje' : `há ${ago} dias`}` : 'nunca'}</b><div class="muted" style="font-size:12.5px">${DB.itemsOf(c.id).length} itens · ${DB.movesOf(c.id).length} movimentações · JSON</div></div></div>
         <div class="setting"><div class="txt"><b>Gerar backup agora</b><span>Itens, lotes, movimentações e equipe desta empresa.</span></div><button class="btn primary" data-action="backup-now">${icon('download')}Baixar</button></div>
         <div class="setting"><div class="txt"><b>Restaurar de um arquivo</b><span>Substitui itens e movimentações pelos do arquivo.</span></div><label class="btn">${icon('upload')}Escolher arquivo<input type="file" accept="application/json,.json" data-change="backup-restore" hidden/></label></div>
-        <div class="setting"><div class="txt"><b>Backup automático</b><span>Cópia em nuvem com retenção de 30 dias.</span></div>
-          <select class="input" style="width:170px" data-change="auto-backup" aria-label="Frequência do backup automático">${[['desligado', 'Desligado'], ['diario', 'Diário, 02:00'], ['semanal', 'Semanal, domingo']].map(([k, l]) => `<option value="${k}" ${c.prefs.autoBackup === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`)}
-      ${panel('Boas práticas', `<p style="margin-top:0;color:var(--ink-2)">A RDC 786/2023 exige rastreabilidade de lotes e validades. Recomendamos:</p>
-        <ol style="padding-left:18px;margin:0;display:grid;gap:6px;color:var(--ink-2)"><li>backup automático ligado;</li><li>uma cópia mensal guardada fora do laboratório;</li><li>restauração testada a cada trimestre.</li></ol>`)}
+        <div class="setting"><div class="txt"><b>Backup automático</b><span>Salva o arquivo na pasta Downloads do computador no primeiro login ou registro do dia (ou da semana).</span></div>
+          <select class="input" style="width:170px" data-change="auto-backup" aria-label="Frequência do backup automático">${[['desligado', 'Desligado'], ['diario', 'Diário'], ['semanal', 'Semanal']].map(([k, l]) => `<option value="${k}" ${c.prefs.autoBackup === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`)}
+      ${panel('Boas práticas', `<p style="margin-top:0;color:var(--ink-2)">Enquanto os dados ficam neste computador, o backup é a única proteção contra perda. Recomendamos:</p>
+        <ol style="padding-left:18px;margin:0;display:grid;gap:6px;color:var(--ink-2)"><li>backup automático diário ligado;</li><li>copiar o arquivo da semana para um pendrive ou e-mail;</li><li>testar a restauração uma vez por mês.</li></ol>`)}
     </div>`;
   } else if (tab === 'preferencias') {
     const canEdit = Auth.can('empresa.editar');

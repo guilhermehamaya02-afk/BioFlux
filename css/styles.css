@@ -634,3 +634,11 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .tag, .btn, .seg button, .side-nav a.on { border: 1px solid CanvasText; }
 }
 .public-box .alt-line { margin: 18px 0 0; }
+
+/* ---------- desfazer, estornos e aviso de backup ---------- */
+.toast-act { margin-left: 6px; background: transparent; color: #7DD3FC; border: 1px solid rgba(125, 211, 252, .45); border-radius: var(--r-xs); padding: 4px 10px; font: 600 13px/1.2 var(--f-ui); cursor: pointer; min-height: 32px; }
+.toast-act:hover { background: rgba(125, 211, 252, .12); }
+.toast-act:focus-visible { outline: 2px solid #7DD3FC; outline-offset: 2px; }
+.t tr.reversed td { color: var(--ink-3); }
+.t tr.reversed td .strong, .t tr.reversed td.r { text-decoration: line-through; text-decoration-color: var(--rule-2); }
+.notice > .btn { margin-left: auto; flex: none; align-self: center; }

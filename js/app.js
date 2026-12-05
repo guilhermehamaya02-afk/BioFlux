@@ -78,6 +78,47 @@ function render() {
   </div>`;
 }
 
+/* lote da saída: sugere o que vence primeiro (FEFO) */
+function lotPicker(itemId, selected) {
+  if (!itemId) return '';
+  const lots = DB.lotsOf(itemId);
+  if (!lots.length) return '<input type="hidden" name="lot" value=""/>';
+  if (lots.length === 1 && !lots[0].lot) return '<input type="hidden" name="lot" value=""/>';
+  const pick = selected ?? lots[0].lot;
+  return field('Lote', `<select name="lot">${lots.map((l, i) => `<option value="${esc(l.lot)}" ${l.lot === pick ? 'selected' : ''}>${esc(l.lot || 'sem lote')} — saldo ${l.qty}${l.expiry ? ` — vence ${fmtDate(l.expiry)}` : ''}${i === 0 && lots.length > 1 ? ' (usar primeiro)' : ''}</option>`).join('')}</select>`, lots.length > 1 ? 'Sugerimos o lote que vence primeiro.' : '');
+}
+
+function reverseMove(id, note, quiet) {
+  if (!Auth.can('estoque.movimentar')) return toast(Auth.check('estoque.movimentar').reason, 'err');
+  try {
+    const m = DB.reverse(id, Auth.user().id, note);
+    const o = DB.data.movements.find((x) => x.id === id), it = DB.item(o.itemId);
+    audit(quiet ? 'Lançamento desfeito' : 'Lançamento estornado', `${it.name} · ${o.type} de ${o.qty}${o.lot ? ` · lote ${o.lot}` : ''} · ${note}`);
+    render(); toast(`${quiet ? 'Desfeito' : 'Estornado'}: ${it.name} · saldo ${it.qty}`);
+    return m;
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+/* backup automático: baixa o arquivo na primeira ação do dia (ou da semana).
+   Roda junto de um clique (login ou registro) para o navegador permitir o download. */
+const BACKUP_EVERY = { diario: 1, semanal: 7 };
+function backupDue(c) {
+  if (!c || !c.modules.backup || c.prefs.autoBackup === 'desligado') return false;
+  if (!c.prefs.lastBackup) return DB.itemsOf(c.id).length > 0;
+  return (Date.now() - new Date(c.prefs.lastBackup)) / 86400000 >= (BACKUP_EVERY[c.prefs.autoBackup] || 1);
+}
+function runBackup(c, how) {
+  download(`bioflux-backup-${slug(c.name)}-${todayISO()}.json`, JSON.stringify(DB.exportCompany(c.id), null, 2), 'application/json');
+  c.prefs.lastBackup = new Date().toISOString();
+  DB.log(Auth.user()?.id, c.id, 'Backup gerado', how); DB.save();
+}
+function maybeAutoBackup() {
+  const c = Auth.company();
+  if (Auth.isPlatform() || !backupDue(c)) return;
+  runBackup(c, 'Automático');
+  setTimeout(() => toast('Backup automático salvo na pasta Downloads'), 3600);
+}
+
 function renderDrawer() {
   const d = state.drawer;
   if (!d) { $drawer.innerHTML = ''; return; }
@@ -88,7 +129,7 @@ function renderDrawer() {
       <form data-form="${d.kind}" novalidate style="display:contents">
         <div class="drawer-head"><div>${def.eyebrow ? `<div class="eyebrow">${def.eyebrow}</div>` : ''}<h2 id="drawer-title">${def.title}</h2>${def.sub ? `<p>${def.sub}</p>` : ''}</div>
           <button type="button" class="icon-btn" data-action="close-drawer" aria-label="Fechar">${icon('close')}</button></div>
-        <div class="drawer-body">${def.body}</div>
+        <div class="drawer-body" tabindex="0" role="group" aria-label="Conteúdo">${def.body}</div>
         ${def.foot !== false ? `<div class="drawer-foot">${def.foot || `<button type="button" class="btn" data-action="close-drawer">Cancelar</button><button type="submit" class="btn primary">${def.submit || 'Salvar'}</button>`}</div>` : ''}
       </form>
     </div>`;
@@ -121,14 +162,18 @@ function trapFocus(e) {
   else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 }
 
-function toast(msg, kind = 'ok') {
+function toast(msg, kind = 'ok', act = null) {
   const root = document.getElementById('toast-root');
   while (root.children.length >= 2) root.firstElementChild.remove();
+  // "Desfazer" vale só para o último registro
+  if (act) root.querySelectorAll('.toast-act').forEach((b) => b.closest('.toast').remove());
   const el = document.createElement('div');
   el.className = `toast ${kind === 'err' ? 'err' : ''}`;
-  el.innerHTML = `${icon(kind === 'err' ? 'alert' : 'check')}<span>${esc(msg)}</span>`;
+  el.innerHTML = `${icon(kind === 'err' ? 'alert' : 'check')}<span>${esc(msg)}</span>${act ? `<button type="button" class="toast-act" data-action="${act.action}" data-id="${act.id}">${act.label}</button>` : ''}`;
   root.appendChild(el);
-  setTimeout(() => el.remove(), 3400);
+  // com "Desfazer", o aviso fica mais tempo e não some com o mouse em cima
+  let t = setTimeout(() => el.remove(), act ? 10000 : 3400);
+  if (act) { el.addEventListener('mouseenter', () => clearTimeout(t)); el.addEventListener('mouseleave', () => { t = setTimeout(() => el.remove(), 4000); }); }
 }
 function audit(action, detail, companyId = Auth.company()?.id) { DB.log(Auth.user()?.id, companyId, action, detail); DB.save(); }
 function go(route) {
@@ -157,13 +202,29 @@ const DRAWERS = {
       submit: isIn ? 'Confirmar entrada' : 'Confirmar saída',
       body: `<div class="form">
         <div class="choice c2"><label><input type="radio" name="type" value="entrada" ${isIn ? 'checked' : ''}/>Entrada<span>soma ao saldo</span></label><label><input type="radio" name="type" value="saida" ${!isIn ? 'checked' : ''}/>Saída<span>subtrai do saldo</span></label></div>
-        ${field('Item', `<select name="itemId" required><option value="">Selecione…</option>${groups}</select>`)}
-        <div class="row">${field('Quantidade', '<input class="input mono" name="qty" type="number" min="1" step="1" required inputmode="numeric" autofocus/>')}
+        ${field('Item', `<select name="itemId" required ${d.itemId ? '' : 'autofocus'}><option value="">Selecione…</option>${groups}</select>`)}
+        ${!isIn ? `<div id="lot-pick">${lotPicker(d.itemId, d.lot)}</div>` : ''}
+        <div class="row">${field('Quantidade', `<input class="input mono" name="qty" type="number" min="1" step="1" required inputmode="numeric" ${d.itemId ? 'autofocus' : ''}/>`)}
           ${isIn ? field('Nota fiscal / origem', '<input class="input" name="note" placeholder="NF 31450"/>') : field(c.prefs.requireNote ? 'Destino / motivo *' : 'Destino / motivo', '<input class="input" name="note" placeholder="Bancada bioquímica"/>')}</div>
-        ${isIn ? `<div class="row">${field('Lote', '<input class="input mono" name="lot" placeholder="opcional"/>', 'Atualiza o lote vigente')}${field('Validade', '<input class="input" name="expiry" type="date"/>')}</div>` : ''}
+        ${isIn ? `<datalist id="lot-list">${d.itemId ? DB.lotsOf(d.itemId, { all: true }).filter((l) => l.lot).map((l) => `<option value="${esc(l.lot)}"></option>`).join('') : ''}</datalist><div class="row">${field('Lote', '<input class="input mono" name="lot" placeholder="opcional" list="lot-list"/>', 'Lote novo fica separado; lote já existente soma ao saldo dele')}${field('Validade', '<input class="input" name="expiry" type="date"/>')}</div>` : ''}
         <div class="readback" id="move-preview"></div>
       </div>`,
       after: updateMovePreview,
+    };
+  },
+
+  adjust(d) {
+    const i = DB.item(d.itemId);
+    const lots = DB.lotsOf(i.id, { all: true });
+    const opts = (lots.length ? lots : [{ lot: '', qty: 0, expiry: null }]).map((l) => `<option value="${esc(l.lot)}" ${l.lot === (d.lot ?? lots.find((x) => x.qty > 0)?.lot) ? 'selected' : ''}>${esc(l.lot || 'sem lote')} — saldo ${l.qty}${l.expiry ? ` — vence ${fmtDate(l.expiry)}` : ''}</option>`).join('');
+    return {
+      eyebrow: 'Inventário', title: 'Ajustar pela contagem', sub: `${esc(i.name)}. Informe quanto há na prateleira; o sistema lança a diferença e guarda o motivo.`, submit: 'Registrar ajuste',
+      body: `<div class="form">
+        ${field('Lote', `<select name="lot">${opts}</select>`)}
+        <div class="row">${field('Quantidade contada', '<input class="input mono" name="counted" type="number" min="0" step="1" required inputmode="numeric" autofocus/>')}
+          ${field('Motivo *', '<input class="input" name="note" required placeholder="Contagem semanal, quebra, vencido descartado…"/>')}</div>
+        <p class="muted" style="margin:0;font-size:12.5px">O lançamento original não é apagado. O ajuste aparece no histórico com o motivo e quem fez.</p>
+      </div>`,
     };
   },
 
@@ -185,17 +246,20 @@ const DRAWERS = {
     const i = DB.item(d.itemId);
     const c = Auth.company();
     const moves = DB.movesOf(c.id).filter((m) => m.itemId === i.id).slice(0, 12);
+    const lots = DB.lotsOf(i.id);
     const lvl = expiryLevel(i, c.prefs.expiryAlertDays), dd = daysUntil(i.expiry);
     return {
       eyebrow: `${i.code} · ${CATEGORIES[i.category].label}`, title: esc(i.name),
       body: `<section class="readout" style="grid-template-columns:1fr 1fr;margin-bottom:20px">
           <div class="cell"><div class="label">Saldo</div><div class="fig" style="font-size:36px">${fmt(i.qty)}<small>${esc(i.unit)}</small></div><div class="foot">mínimo ${i.min}</div></div>
-          <div class="cell"><div class="label">Validade do lote</div><div class="fig" style="font-size:24px">${i.expiry ? fmtDate(i.expiry) : '—'}</div><div class="foot">${lvl === 'none' ? 'sem validade' : lvl === 'crit' ? `<span class="tag crit">vencido há ${-dd} dias</span>` : lvl === 'warn' ? `<span class="tag warn">vence em ${dd} dias</span>` : `${dd} dias restantes`}</div></div>
+          <div class="cell"><div class="label">Próximo a vencer</div><div class="fig" style="font-size:24px">${i.expiry ? fmtDate(i.expiry) : '—'}</div><div class="foot">${lvl === 'none' ? 'sem validade' : lvl === 'crit' ? `<span class="tag crit">vencido há ${-dd} dias</span>` : lvl === 'warn' ? `<span class="tag warn">vence em ${dd} dias</span>` : `${dd} dias restantes`}</div></div>
         </section>
-        <dl class="dl" style="grid-template-columns:130px 1fr;margin-bottom:20px"><dt>Lote vigente</dt><dd class="mono">${esc(i.lot)}</dd><dt>Fabricante</dt><dd>${esc(i.maker)}</dd><dt>Armazenamento</dt><dd>${esc(i.temp)} · ${esc(i.location)}</dd><dt>Cadastrado em</dt><dd>${fmtDate(i.createdAt)}</dd></dl>
+        <div class="label" style="margin-bottom:6px">Lotes em estoque</div>
+        <div class="panel" style="margin-bottom:20px">${lots.length ? `<table class="t"><thead><tr><th>Lote</th><th>Validade</th><th class="r">Saldo</th></tr></thead><tbody>${lots.map((l, n) => `<tr><td class="mono">${esc(l.lot || 'sem lote')}${n === 0 && lots.length > 1 ? ' <span class="tag info">usar primeiro</span>' : ''}</td><td>${l.expiry ? `<span class="mono">${fmtDate(l.expiry)}</span>${daysUntil(l.expiry) < 0 ? ' <span class="tag crit">vencido</span>' : daysUntil(l.expiry) <= c.prefs.expiryAlertDays ? ` <span class="tag warn">${daysUntil(l.expiry)} d</span>` : ''}` : '<span class="muted">—</span>'}</td><td class="r mono">${l.qty}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Sem saldo.</div>'}</div>
+        <dl class="dl" style="grid-template-columns:130px 1fr;margin-bottom:20px"><dt>Fabricante</dt><dd>${esc(i.maker)}</dd><dt>Armazenamento</dt><dd>${esc(i.temp)} · ${esc(i.location)}</dd><dt>Cadastrado em</dt><dd>${fmtDate(i.createdAt)}</dd></dl>
         <div class="label" style="margin-bottom:6px">Últimas movimentações</div>
-        <div class="panel">${moves.length ? `<table class="t"><tbody>${moves.map((m) => `<tr><td><span class="dir ${m.type === 'entrada' ? 'in' : 'out'}">${icon(m.type === 'entrada' ? 'in' : 'out')}${m.type === 'entrada' ? 'Entrada' : 'Saída'}</span></td><td class="r mono ${m.type === 'entrada' ? 'qty-in' : 'qty-out'}">${m.type === 'entrada' ? '+' : '−'}${m.qty}</td><td class="mono muted">${fmtDateTime(m.date)}</td><td>${esc(DB.user(m.userId)?.name || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Sem movimentações.</div>'}</div>`,
-      foot: Auth.can('estoque.movimentar') ? `<button type="button" class="btn" data-action="open-move" data-type="saida" data-id="${i.id}">${icon('out')}Saída</button><button type="button" class="btn primary" data-action="open-move" data-type="entrada" data-id="${i.id}">${icon('in')}Entrada</button>` : '<button type="button" class="btn" data-action="close-drawer">Fechar</button>',
+        <div class="panel">${moves.length ? `<table class="t"><tbody>${moves.map((m) => { const d = DB.delta(m), k = MOVE_KIND[m.type]; return `<tr class="${m.reversedBy ? 'reversed' : ''}"><td><span class="dir ${d > 0 ? 'in' : 'out'}">${icon(k.ico)}${k.label}</span></td><td class="r mono ${d > 0 ? 'qty-in' : 'qty-out'}">${d > 0 ? '+' : '−'}${m.qty}</td><td class="mono muted">${esc(m.lot || '')}</td><td class="mono muted">${fmtDateTime(m.date)}</td><td>${esc(DB.user(m.userId)?.name || '')}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Sem movimentações.</div>'}</div>`,
+      foot: Auth.can('estoque.movimentar') ? `<button type="button" class="btn ghost" data-action="open-adjust" data-id="${i.id}" style="margin-right:auto">${icon('sliders')}Ajustar pela contagem</button><button type="button" class="btn" data-action="open-move" data-type="saida" data-id="${i.id}">${icon('out')}Saída</button><button type="button" class="btn primary" data-action="open-move" data-type="entrada" data-id="${i.id}">${icon('in')}Entrada</button>` : '<button type="button" class="btn" data-action="close-drawer">Fechar</button>',
     };
   },
 
@@ -252,11 +316,15 @@ function updateMovePreview() {
   if (!item) { box.style.gridTemplateColumns = '1fr'; box.innerHTML = '<span class="muted">Selecione um item para ver o saldo.</span>'; return; }
   box.style.gridTemplateColumns = '';
   const qty = parseInt(form.qty.value, 10) || 0;
-  const next = form.type.value === 'entrada' ? item.qty + qty : item.qty - qty;
-  const lvl = next < 0 ? 'crit' : next <= item.min ? 'warn' : 'ok';
+  const isIn = form.type.value === 'entrada';
+  const lot = (form.lot?.value || '').trim();
+  const lotQty = DB.lotsOf(item.id, { all: true }).find((l) => l.lot === lot)?.qty || 0;
+  const next = isIn ? item.qty + qty : item.qty - qty;
+  const short = !isIn && qty > lotQty;
+  const lvl = next < 0 || short ? 'crit' : next <= item.min ? 'warn' : 'ok';
   box.innerHTML = `<div><div class="label">Saldo atual</div><div class="v">${item.qty}</div></div><span class="muted">→</span>
     <div><div class="label">Após registro</div><div class="v" style="color:${lvl === 'crit' ? 'var(--crit)' : 'inherit'}">${next}</div></div>
-    <div style="text-align:right">${lvl === 'crit' ? '<span class="tag crit">saldo insuficiente</span>' : lvl === 'warn' ? '<span class="tag warn">abaixo do mínimo</span>' : '<span class="tag ok">ok</span>'}<div class="mono muted" style="font-size:11.5px;margin-top:4px">lote ${esc(item.lot)}</div></div>`;
+    <div style="text-align:right">${lvl === 'crit' ? '<span class="tag crit">saldo insuficiente</span>' : lvl === 'warn' ? '<span class="tag warn">abaixo do mínimo</span>' : '<span class="tag ok">ok</span>'}<div class="mono muted" style="font-size:11.5px;margin-top:4px">${isIn ? (lot ? `lote ${esc(lot)}${lotQty ? ` · já tem ${lotQty}` : ' · novo'}` : 'sem lote') : `lote ${esc(lot || 'sem lote')} · ${lotQty} disp.`}</div></div>`;
 }
 
 /* ---------- validação ---------- */
@@ -293,7 +361,7 @@ const emailTaken = (e) => DB.data.users.some((u) => u.email.toLowerCase() === St
 /* ---------- envio de formulários ---------- */
 const SUBMIT = {
   async login(form) {
-    try { await Auth.login(form.email.value, form.password.value); state.loginError = ''; go(Auth.restricted() ? 'eu' : Auth.isPlatform() ? 'plataforma' : 'visao-geral'); }
+    try { await Auth.login(form.email.value, form.password.value); state.loginError = ''; if (!Auth.restricted()) maybeAutoBackup(); go(Auth.restricted() ? 'eu' : Auth.isPlatform() ? 'plataforma' : 'visao-geral'); }
     catch (e) { state.loginError = e.message; render(); }
   },
 
@@ -364,12 +432,35 @@ const SUBMIT = {
     const item = DB.item(form.itemId.value);
     if (!item) return fail(form, 'itemId', 'Escolha o item');
     if (!qty || qty < 1) return fail(form, 'qty', 'Informe uma quantidade inteira maior que zero');
-    if (type === 'saida' && qty > item.qty) return fail(form, 'qty', `Saldo insuficiente — disponível: ${item.qty}`);
-    if (type === 'saida' && c.prefs.blockExpired && daysUntil(item.expiry) < 0) return fail(form, 'itemId', 'Lote vencido: saída bloqueada nas preferências');
-    if (type === 'saida' && c.prefs.requireNote && !form.note.value.trim()) return fail(form, 'note', 'Informe o destino ou motivo');
-    DB.move(c.id, { itemId: item.id, type, qty, note: form.note.value.trim(), lot: form.lot?.value.trim(), expiry: form.expiry?.value }, Auth.user().id);
+    const lot = (form.lot?.value || '').trim();
+    if (type === 'saida') {
+      const l = DB.lotsOf(item.id).find((x) => x.lot === lot);
+      if (!l) return fail(form, 'itemId', 'Este item não tem saldo para dar saída');
+      if (qty > l.qty) return fail(form, 'qty', `Saldo insuficiente no lote — disponível: ${l.qty}`);
+      if (c.prefs.blockExpired && l.expiry && daysUntil(l.expiry) < 0) return fail(form, 'lot', 'Lote vencido: saída bloqueada nas preferências');
+      if (c.prefs.requireNote && !form.note.value.trim()) return fail(form, 'note', 'Informe o destino ou motivo');
+    }
+    if (type === 'entrada' && form.expiry?.value && daysUntil(form.expiry.value + 'T12:00:00') < 0 && !confirm('A validade informada já passou. Registrar mesmo assim?')) return;
+    let m;
+    try { m = DB.move(c.id, { itemId: item.id, type, qty, note: form.note.value.trim(), lot, expiry: form.expiry?.value }, Auth.user().id); }
+    catch (e) { return fail(form, 'qty', e.message); }
     closeDrawer(); render();
-    toast(`${type === 'entrada' ? 'Entrada' : 'Saída'} de ${qty} · ${item.name}`);
+    maybeAutoBackup();
+    toast(`${type === 'entrada' ? 'Entrada' : 'Saída'} de ${qty} · ${item.name}${lot ? ` · lote ${lot}` : ''} · saldo ${item.qty}`, 'ok', { label: 'Desfazer', action: 'undo-move', id: m.id });
+  },
+
+  adjust(form) {
+    const c = Auth.company();
+    const counted = parseInt(form.counted.value, 10);
+    if (!(counted >= 0)) return fail(form, 'counted', 'Informe a quantidade contada (0 ou mais)');
+    if (!form.note.value.trim()) return fail(form, 'note', 'Informe o motivo do ajuste');
+    const item = DB.item(state.drawer.itemId);
+    let m;
+    try { m = DB.adjust(c.id, item.id, form.lot.value, counted, form.note.value.trim(), Auth.user().id); }
+    catch (e) { return fail(form, 'counted', e.message); }
+    audit('Ajuste de inventário', `${item.name} · lote ${m.lot || 'sem lote'} · ${m.sign > 0 ? '+' : '−'}${m.qty} · ${m.note}`);
+    closeDrawer(); render();
+    toast(`Ajuste de ${m.sign > 0 ? '+' : '−'}${m.qty} · ${item.name} · saldo ${item.qty}`, 'ok', { label: 'Desfazer', action: 'undo-move', id: m.id });
   },
 
   'item-form'(form) {
@@ -387,7 +478,7 @@ const SUBMIT = {
       lot: v.lot.trim() || '—', expiry: v.expiry ? new Date(v.expiry + 'T12:00:00').toISOString() : null,
     });
     const q = parseInt(v.qty, 10) || 0;
-    if (q > 0) DB.move(c.id, { itemId: item.id, type: 'entrada', qty: q, note: 'Saldo inicial' }, Auth.user().id);
+    if (q > 0) DB.move(c.id, { itemId: item.id, type: 'entrada', qty: q, note: 'Saldo inicial', lot: v.lot.trim(), expiry: v.expiry }, Auth.user().id);
     state.stock.tab = 'itens'; closeDrawer(); go('estoque');
     toast(`${item.code} · ${item.name} cadastrado`);
   },
@@ -497,6 +588,15 @@ const ACTIONS = {
 
   'open-move'(el) { if (Auth.can('estoque.movimentar')) openDrawer('move', { type: el.dataset.type, itemId: el.dataset.id }); },
   'open-item-form'() { openDrawer('item-form'); },
+  'open-adjust'(el) { if (Auth.can('estoque.movimentar')) openDrawer('adjust', { itemId: el.dataset.id }); },
+  'undo-move'(el) { reverseMove(el.dataset.id, 'Desfeito logo após o registro', true); el.closest('.toast')?.remove(); },
+  'reverse-move'(el) {
+    const m = DB.data.movements.find((x) => x.id === el.dataset.id);
+    const it = DB.item(m.itemId);
+    const why = prompt(`Estornar ${m.type === 'entrada' ? 'entrada' : 'saída'} de ${m.qty} · ${it.name}${m.lot ? ` (lote ${m.lot})` : ''}?\nO lançamento original continua no histórico. Motivo:`, 'Lançamento errado');
+    if (why === null) return;
+    reverseMove(m.id, why.trim() || 'Estorno', false);
+  },
   'open-item'(el) { openDrawer('item', { itemId: el.dataset.id }); },
   'open-company-form'() { openDrawer('company'); },
   'open-invite'() { openDrawer('invite'); },
@@ -523,11 +623,8 @@ const ACTIONS = {
     toast('Planilha exportada');
   },
   'backup-now'() {
-    const c = Auth.company();
-    download(`bioflux-backup-${slug(c.name)}-${todayISO()}.json`, JSON.stringify(DB.exportCompany(c.id), null, 2), 'application/json');
-    c.prefs.lastBackup = new Date().toISOString();
-    audit('Backup gerado', 'Download manual');
-    render(); toast('Backup gerado e baixado');
+    runBackup(Auth.company(), 'Download manual');
+    render(); toast('Backup salvo na pasta Downloads');
   },
   'pay-invoice'(el) {
     if (!Auth.can('financeiro.pagar')) return toast(Auth.check('financeiro.pagar').reason, 'err');
@@ -597,7 +694,7 @@ const CHANGES = {
     audit(on ? 'Cobrança online ativada' : 'Cobrança online desativada', 'Chave do proprietário', null);
     render(); toast(on ? 'Cobrança online ativada' : 'Cobrança online desativada');
   },
-  'auto-backup'(el) { Auth.company().prefs.autoBackup = el.value; audit('Backup automático', el.options[el.selectedIndex].text); toast('Backup automático atualizado'); },
+  'auto-backup'(el) { Auth.company().prefs.autoBackup = el.value; audit('Backup automático', el.options[el.selectedIndex].text); render(); toast('Backup automático atualizado'); },
   'pref-expiry'(el) { Auth.company().prefs.expiryAlertDays = +el.value; DB.save(); toast(`Alerta de validade: ${el.value} dias`); },
   'pref-flag'(el) { Auth.company().prefs[el.dataset.key] = el.checked; DB.save(); toast('Preferência salva'); },
   'backup-restore'(el) {
@@ -628,6 +725,13 @@ document.addEventListener('change', (e) => {
   if (e.target.dataset.su) onSignupField(e.target, true);
   if (e.target.closest('[data-form=move]')) {
     if (e.target.name === 'type') { openDrawer('move', { type: e.target.value, itemId: e.target.form.itemId.value }); return; }
+    if (e.target.name === 'itemId') {
+      const box = document.getElementById('lot-pick');
+      if (box) box.innerHTML = lotPicker(e.target.value);
+      const dl = document.getElementById('lot-list');
+      if (dl) dl.innerHTML = DB.lotsOf(e.target.value, { all: true }).filter((l) => l.lot).map((l) => `<option value="${esc(l.lot)}"></option>`).join('');
+      e.target.form.qty.focus();
+    }
     updateMovePreview();
   }
 });
@@ -641,7 +745,13 @@ document.addEventListener('input', (e) => {
     const pos = el.selectionStart; render();
     const again = document.querySelector('[data-input=stock-q]'); again.focus(); again.setSelectionRange(pos, pos);
   }
-  if (el.closest('[data-form=move]')) updateMovePreview();
+  if (el.closest('[data-form=move]')) {
+    if (el.name === 'lot' && el.form.expiry && !el.form.expiry.value) {
+      const known = DB.lotsOf(el.form.itemId.value, { all: true }).find((l) => l.lot && l.lot === el.value.trim());
+      if (known?.expiry) el.form.expiry.value = known.expiry.slice(0, 10);
+    }
+    updateMovePreview();
+  }
 });
 
 function onSignupField(el, committed) {

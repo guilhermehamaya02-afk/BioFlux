@@ -54,3 +54,10 @@ Em *Eu → Meu acesso* o usuário baixa os próprios dados e pede a exclusão da
 ## Atalhos
 
 `1`–`4` navegam entre as seções · `E` registra entrada · `S` registra saída · `Esc` fecha a gaveta.
+
+## Estoque: lotes, correções e backup
+
+- **Saldo por lote, calculado do histórico.** Cada movimentação guarda o lote; o saldo do item é a soma das movimentações. A saída sugere o lote que vence primeiro.
+- **Nada é apagado.** "Desfazer" (no aviso logo após registrar) e "Estornar" (no histórico) criam um lançamento oposto; o original fica marcado como estornado. "Ajustar pela contagem" lança a diferença entre o saldo e o que foi contado, com motivo obrigatório.
+- **Backup automático.** Diário ou semanal: o arquivo JSON é salvo na pasta Downloads no primeiro login ou registro do período. A visão geral avisa quando o backup está atrasado.
+

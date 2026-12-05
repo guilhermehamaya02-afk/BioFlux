@@ -58,6 +58,7 @@ const DB = {
   load() {
     try { this.data = JSON.parse(localStorage.getItem(STORE_KEY)); } catch { this.data = null; }
     if (!this.data || this.data.version !== DATA_VERSION) { this.data = seed(); this.save(); }
+    this.migrateLots();
     return this.data;
   },
   save() { localStorage.setItem(STORE_KEY, JSON.stringify(this.data)); },
@@ -87,15 +88,93 @@ const DB = {
     return item;
   },
 
+  /* ---------- lotes e saldo ----------
+     O saldo nunca é digitado: é sempre a soma do histórico, por lote.
+     Correções entram como novos lançamentos (estorno, ajuste), nada é apagado. */
+  delta(m) { return m.type === 'entrada' ? m.qty : m.type === 'saida' ? -m.qty : m.sign * m.qty; },
+
+  lotsOf(itemId, { all = false } = {}) {
+    const map = new Map();
+    this.data.movements.filter((m) => m.itemId === itemId).sort((a, b) => a.date.localeCompare(b.date)).forEach((m) => {
+      const key = m.lot || '';
+      const l = map.get(key) || { lot: key, expiry: null, qty: 0 };
+      l.qty += this.delta(m);
+      if (m.type === 'entrada' && m.expiry) l.expiry = m.expiry;
+      map.set(key, l);
+    });
+    const lots = [...map.values()].filter((l) => all || l.qty > 0);
+    // primeiro a vencer, primeiro a sair (sem validade por último)
+    return lots.sort((a, b) => (a.expiry || '9999').localeCompare(b.expiry || '9999') || a.lot.localeCompare(b.lot));
+  },
+
+  /* recalcula saldo, lote e validade exibidos a partir do histórico */
+  recalc(itemId) {
+    const item = this.item(itemId);
+    if (!item) return;
+    const lots = this.lotsOf(itemId);
+    item.qty = lots.reduce((a, l) => a + l.qty, 0);
+    item.lot = lots[0]?.lot || '—';
+    item.expiry = lots.find((l) => l.expiry)?.expiry || null;
+  },
+
+  /* bases antigas: movimentos sem lote herdam o lote e a validade do item */
+  migrateLots() {
+    if (this.data.lotsMigrated) return;
+    this.data.movements.forEach((m) => {
+      if ('lot' in m) return;
+      const it = this.item(m.itemId);
+      m.lot = it && it.lot && it.lot !== '—' ? it.lot : '';
+      if (m.type === 'entrada' && it?.expiry) m.expiry = it.expiry;
+    });
+    this.data.items.forEach((i) => this.recalc(i.id));
+    this.data.lotsMigrated = true;
+    this.save();
+  },
+
   move(cid, { itemId, type, qty, note, lot, expiry }, userId) {
     const item = this.item(itemId);
     if (!item || item.companyId !== cid) throw new Error('Item inválido');
-    if (type === 'saida' && qty > item.qty) throw new Error(`Saldo insuficiente (disponível: ${item.qty})`);
-    item.qty += type === 'entrada' ? qty : -qty;
-    if (type === 'entrada' && lot) item.lot = lot;
-    if (type === 'entrada' && expiry) item.expiry = new Date(expiry + 'T12:00:00').toISOString();
-    const m = { id: uid('m'), companyId: cid, itemId, type, qty, date: new Date().toISOString(), userId, note: note || '' };
+    lot = (lot || '').trim();
+    if (type === 'saida') {
+      const l = this.lotsOf(itemId).find((x) => x.lot === lot);
+      const avail = l ? l.qty : 0;
+      if (qty > avail) throw new Error(`Saldo insuficiente no lote ${lot || 'sem lote'} (disponível: ${avail})`);
+    }
+    const m = { id: uid('m'), companyId: cid, itemId, type, qty, lot, date: new Date().toISOString(), userId, note: note || '' };
+    if (type === 'entrada' && expiry) m.expiry = new Date(expiry + 'T12:00:00').toISOString();
     this.data.movements.push(m);
+    this.recalc(itemId);
+    this.save();
+    return m;
+  },
+
+  /* estorno: lançamento oposto ao original, que fica marcado */
+  reverse(moveId, userId, note) {
+    const o = this.data.movements.find((m) => m.id === moveId);
+    if (!o) throw new Error('Lançamento não encontrado');
+    if (o.reversedBy) throw new Error('Este lançamento já foi estornado');
+    if (o.type === 'estorno') throw new Error('Um estorno não pode ser estornado');
+    const d = -this.delta(o);
+    const l = this.lotsOf(o.itemId, { all: true }).find((x) => x.lot === (o.lot || ''));
+    if ((l ? l.qty : 0) + d < 0) throw new Error(`Não dá para estornar: o lote ${o.lot || 'sem lote'} já foi consumido (saldo ${l ? l.qty : 0})`);
+    const m = { id: uid('m'), companyId: o.companyId, itemId: o.itemId, type: 'estorno', sign: Math.sign(d), qty: Math.abs(d), lot: o.lot || '', date: new Date().toISOString(), userId, note: note || '', reverses: o.id };
+    o.reversedBy = m.id;
+    this.data.movements.push(m);
+    this.recalc(o.itemId);
+    this.save();
+    return m;
+  },
+
+  /* ajuste de inventário: informa o que foi contado; o sistema lança a diferença */
+  adjust(cid, itemId, lot, counted, note, userId) {
+    const item = this.item(itemId);
+    if (!item || item.companyId !== cid) throw new Error('Item inválido');
+    const l = this.lotsOf(itemId, { all: true }).find((x) => x.lot === (lot || ''));
+    const d = counted - (l ? l.qty : 0);
+    if (d === 0) throw new Error('A contagem bate com o saldo: nada a ajustar');
+    const m = { id: uid('m'), companyId: cid, itemId, type: 'ajuste', sign: Math.sign(d), qty: Math.abs(d), lot: lot || '', date: new Date().toISOString(), userId, note };
+    this.data.movements.push(m);
+    this.recalc(itemId);
     this.save();
     return m;
   },
@@ -126,6 +205,9 @@ const DB = {
     if (payload.company?.id !== cid) throw new Error('Este backup pertence a outra empresa');
     this.data.items = this.data.items.filter((i) => i.companyId !== cid).concat(payload.items);
     this.data.movements = this.data.movements.filter((m) => m.companyId !== cid).concat(payload.movements);
+    this.data.lotsMigrated = false;
+    this.migrateLots();
+    this.itemsOf(cid).forEach((i) => this.recalc(i.id));
     this.save();
   },
 };
