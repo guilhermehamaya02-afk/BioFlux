@@ -55,19 +55,19 @@ function metrics(cid) {
   const moves = DB.movesOf(cid);
   const now = Date.now();
   const inRange = (m, from, to) => { const t = new Date(m.date).getTime(); return t > now - from * DAY && t <= now - to * DAY; };
-  const sum = (arr) => arr.reduce((a, m) => a + m.qty, 0);
   const last30 = moves.filter((m) => inRange(m, 30, 0));
   const prev30 = moves.filter((m) => inRange(m, 60, 30));
+  const count = (arr, type) => arr.filter((m) => m.type === type).length;
   const alertDays = DB.company(cid).prefs.expiryAlertDays;
   const byCat = Object.fromEntries(Object.keys(CATEGORIES).map((k) => [k, items.filter((i) => i.category === k)]));
+  const low = items.filter((i) => stockLevel(i) !== 'ok');
+  const expiring = items.filter((i) => ['warn', 'crit'].includes(expiryLevel(i, alertDays)));
+  const flagged = new Set([...low, ...expiring].map((i) => i.id));
   return {
-    items, moves, byCat, alertDays,
-    totalUnits: items.reduce((a, i) => a + i.qty, 0),
-    reagentUnits: byCat.reagente.reduce((a, i) => a + i.qty, 0),
-    in30: sum(last30.filter((m) => m.type === 'entrada')), out30: sum(last30.filter((m) => m.type === 'saida')),
-    inPrev: sum(prev30.filter((m) => m.type === 'entrada')), outPrev: sum(prev30.filter((m) => m.type === 'saida')),
-    low: items.filter((i) => stockLevel(i) !== 'ok'),
-    expiring: items.filter((i) => ['warn', 'crit'].includes(expiryLevel(i, alertDays))),
+    items, moves, byCat, alertDays, low, expiring, flagged,
+    // contagens: unidades de itens diferentes (frasco, kit, caixa) não podem ser somadas
+    in30: count(last30, 'entrada'), out30: count(last30, 'saida'),
+    inPrev: count(prev30, 'entrada'), outPrev: count(prev30, 'saida'),
   };
 }
 function weekly(cid, weeks) {
@@ -77,14 +77,22 @@ function weekly(cid, weeks) {
   for (let w = weeks - 1; w >= 0; w--) {
     const to = end.getTime() - w * 7 * DAY, from = to - 7 * DAY;
     const inW = moves.filter((m) => { const t = new Date(m.date).getTime(); return t > from && t <= to; });
-    out.push({ from: new Date(from + 1), to: new Date(to), in: inW.filter((m) => m.type === 'entrada').reduce((a, m) => a + m.qty, 0), out: inW.filter((m) => m.type === 'saida').reduce((a, m) => a + m.qty, 0) });
+    out.push({ from: new Date(from + 1), to: new Date(to), in: inW.filter((m) => m.type === 'entrada').length, out: inW.filter((m) => m.type === 'saida').length });
   }
   return out;
+}
+function alertsOf(m) {
+  return [
+    ...m.low.filter((i) => i.qty === 0).map((i) => ({ lvl: 'crit', what: i.name, why: `Estoque zerado · mínimo ${i.min} ${i.unit}`, id: i.id })),
+    ...m.expiring.filter((i) => daysUntil(i.expiry) < 0).map((i) => ({ lvl: 'crit', what: i.name, why: `Lote ${i.lot} vencido em ${fmtDate(i.expiry)}`, id: i.id })),
+    ...m.expiring.filter((i) => daysUntil(i.expiry) >= 0).sort((a, b) => a.expiry.localeCompare(b.expiry)).map((i) => ({ lvl: 'warn', what: i.name, why: `Lote ${i.lot} vence em ${plural(daysUntil(i.expiry), 'dia', 'dias')}`, id: i.id })),
+    ...m.low.filter((i) => i.qty > 0).map((i) => ({ lvl: 'warn', what: i.name, why: `Saldo ${i.qty} ${i.unit} · mínimo ${i.min}`, id: i.id })),
+  ];
 }
 function deltaTag(cur, prev) {
   if (!prev) return '';
   const p = Math.round(((cur - prev) / prev) * 100);
-  return `<span class="delta ${p >= 0 ? 'up' : 'down'}">${p >= 0 ? '▲' : '▼'} ${Math.abs(p)}%</span>`;
+  return `<span class="delta">${p >= 0 ? '+' : '−'}${Math.abs(p)}%</span>`;
 }
 
 /* ---------- gráfico de barras agrupadas ---------- */
@@ -125,43 +133,51 @@ function viewOverview(state) {
   const c = Auth.company();
   const m = metrics(c.id);
   const weeks = weekly(c.id, state.chartWeeks);
-  const catTotals = Object.entries(m.byCat).map(([k, arr]) => ({ k, units: arr.reduce((a, i) => a + i.qty, 0), n: arr.length }));
-  const total = Math.max(m.totalUnits, 1);
-  const alerts = [
-    ...m.low.filter((i) => i.qty === 0).map((i) => ({ lvl: 'crit', what: i.name, why: `Estoque zerado · mínimo ${i.min} (${i.unit})`, id: i.id })),
-    ...m.expiring.filter((i) => daysUntil(i.expiry) < 0).map((i) => ({ lvl: 'crit', what: i.name, why: `Lote ${i.lot} vencido em ${fmtDate(i.expiry)}`, id: i.id })),
-    ...m.expiring.filter((i) => daysUntil(i.expiry) >= 0).sort((a, b) => a.expiry.localeCompare(b.expiry)).map((i) => ({ lvl: 'warn', what: i.name, why: `Lote ${i.lot} vence em ${daysUntil(i.expiry)} dias`, id: i.id })),
-    ...m.low.filter((i) => i.qty > 0).map((i) => ({ lvl: 'warn', what: i.name, why: `Saldo ${i.qty}, mínimo ${i.min}`, id: i.id })),
-  ];
+  const alerts = alertsOf(m);
+  const crit = alerts.filter((a) => a.lvl === 'crit').length;
+  const catRows = Object.entries(m.byCat).map(([k, arr]) => ({ k, n: arr.length, bad: arr.filter((i) => m.flagged.has(i.id)).length }));
+  const total = Math.max(m.items.length, 1);
+  const reag = m.byCat.reagente;
+  const reagBad = reag.filter((i) => m.flagged.has(i.id)).length;
   const today = new Date().toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const SHOW = 6;
 
   return `
   ${pageHead('01 / Visão geral', 'Visão geral', `Situação do estoque de ${esc(c.name)} em ${today}.`,
     `${permButton('estoque.movimentar', { label: 'Entrada', ico: 'in', action: 'open-move', attrs: 'data-type="entrada"' })}
      ${permButton('estoque.movimentar', { label: 'Saída', ico: 'out', action: 'open-move', attrs: 'data-type="saida"' })}`)}
 
-  <section class="readout" aria-label="Indicadores">
-    <div class="cell"><div class="label">Estoque total</div><div class="fig">${fmt(m.totalUnits)}<small>unid.</small></div><div class="foot">${plural(m.items.length, 'item cadastrado', 'itens cadastrados')}</div></div>
-    <div class="cell"><div class="label">Reagentes</div><div class="fig">${fmt(m.reagentUnits)}<small>unid.</small></div><div class="foot">${plural(m.byCat.reagente.length, 'reagente', 'reagentes')} · ${m.byCat.reagente.filter((i) => stockLevel(i) !== 'ok').length} abaixo do mínimo</div></div>
-    <div class="cell"><div class="label">Entradas · 30 dias</div><div class="fig">${fmt(m.in30)}<small>unid.</small></div><div class="foot">${deltaTag(m.in30, m.inPrev)} vs. 30 dias anteriores</div></div>
-    <div class="cell"><div class="label">Saídas · 30 dias</div><div class="fig">${fmt(m.out30)}<small>unid.</small></div><div class="foot">${deltaTag(m.out30, m.outPrev)} vs. 30 dias anteriores</div></div>
+  <section class="attention ${alerts.length ? (crit ? 'crit' : 'warn') : 'ok'}" aria-labelledby="att-title">
+    <header>
+      <div class="att-count"><span class="fig">${alerts.length}</span></div>
+      <div>
+        <h2 id="att-title">${alerts.length ? 'Precisa de atenção' : 'Tudo em ordem'}</h2>
+        <p>${alerts.length ? `${plural(crit, 'item crítico', 'itens críticos')} (zerado ou vencido) · ${plural(alerts.length - crit, 'aviso', 'avisos')} (abaixo do mínimo ou vencendo em até ${m.alertDays} dias)` : 'Nenhum item abaixo do mínimo, zerado ou próximo do vencimento.'}</p>
+      </div>
+      ${alerts.length > SHOW ? `<button class="btn sm" data-action="goto-alerts">Ver os ${alerts.length} →</button>` : ''}
+    </header>
+    ${alerts.length ? `<ul class="alerts att-grid">${alerts.slice(0, SHOW).map((a) => `<li><span class="mark ${a.lvl}"></span><div><div class="what">${esc(a.what)}</div><div class="why">${esc(a.why)}</div></div><button class="icon-btn" data-action="open-item" data-id="${a.id}" aria-label="Ver ${esc(a.what)}">${icon('chevron')}</button></li>`).join('')}</ul>` : ''}
+  </section>
+
+  <section class="readout" aria-label="Indicadores" style="margin-top:20px">
+    <div class="cell"><div class="label">Itens em estoque</div><div class="fig">${fmt(m.items.length)}</div><div class="foot">${m.byCat.reagente.length} reagentes · ${m.byCat.teste.length} testes · ${m.byCat.insumo.length} insumos</div></div>
+    <div class="cell"><div class="label">Reagentes</div><div class="fig">${fmt(reag.length)}<small>itens</small></div><div class="foot">${reag.length - reagBad} em ordem · ${reagBad} com alerta</div></div>
+    <div class="cell"><div class="label">Entradas · 30 dias</div><div class="fig">${fmt(m.in30)}<small>registros</small></div><div class="foot">${deltaTag(m.in30, m.inPrev)} vs. 30 dias anteriores</div></div>
+    <div class="cell"><div class="label">Saídas · 30 dias</div><div class="fig">${fmt(m.out30)}<small>registros</small></div><div class="foot">${deltaTag(m.out30, m.outPrev)} vs. 30 dias anteriores</div></div>
   </section>
 
   <div class="grid cols-main" style="margin-top:20px">
     ${panel('Entradas e saídas por semana', `
-      <div class="legend" style="margin-bottom:14px"><span><i class="sw" style="background:var(--s-in)"></i>Entradas</span><span><i class="sw" style="background:var(--s-out)"></i>Saídas</span><span class="muted" style="margin-left:auto">unidades movimentadas</span></div>
-      ${state.chartTable ? `<div class="table-wrap"><table class="t"><thead><tr><th>Semana</th><th class="r">Entradas</th><th class="r">Saídas</th><th class="r">Saldo</th></tr></thead><tbody>
-        ${weeks.map((w) => `<tr><td class="mono">${w.from.toLocaleDateString('pt-BR')} – ${w.to.toLocaleDateString('pt-BR')}</td><td class="r">${w.in}</td><td class="r">${w.out}</td><td class="r">${w.in - w.out > 0 ? '+' : ''}${w.in - w.out}</td></tr>`).join('')}
+      <div class="legend" style="margin-bottom:14px"><span><i class="sw" style="background:var(--s-in)"></i>Entradas</span><span><i class="sw" style="background:var(--s-out)"></i>Saídas</span><span class="muted" style="margin-left:auto">registros por semana</span></div>
+      ${state.chartTable ? `<div class="table-wrap"><table class="t"><thead><tr><th>Semana</th><th class="r">Entradas</th><th class="r">Saídas</th></tr></thead><tbody>
+        ${weeks.map((w) => `<tr><td class="mono">${w.from.toLocaleDateString('pt-BR')} – ${w.to.toLocaleDateString('pt-BR')}</td><td class="r">${w.in}</td><td class="r">${w.out}</td></tr>`).join('')}
         </tbody></table></div>` : `<div class="chart">${chartSVG(weeks)}</div>`}`,
-      { label: 'Fig. 1', right: `<div class="seg" role="group" aria-label="Período">${[4, 8, 12].map((w) => `<button class="${state.chartWeeks === w ? 'on' : ''}" data-action="chart-weeks" data-weeks="${w}">${w} sem.</button>`).join('')}</div><button class="btn ghost sm" data-action="chart-table">${state.chartTable ? 'Gráfico' : 'Tabela'}</button>` })}
+      { label: 'Fig. 1', right: `<div class="seg" role="group" aria-label="Período">${[4, 8, 12].map((w) => `<button class="${state.chartWeeks === w ? 'on' : ''}" data-action="chart-weeks" data-weeks="${w}" aria-pressed="${state.chartWeeks === w}">${w} sem.</button>`).join('')}</div><button class="btn ghost sm" data-action="chart-table">${state.chartTable ? 'Gráfico' : 'Tabela'}</button>` })}
 
-    ${panel('Resumo', `
-      <div class="strip" aria-hidden="true">${catTotals.map((t) => `<span style="flex:${t.units || 0.001};background:${CATEGORIES[t.k].color}"></span>`).join('')}</div>
-      <table class="t compact"><tbody>${catTotals.map((t) => `<tr><td>${catTag(t.k)}</td><td class="muted mono">${t.n} itens</td><td><b>${fmt(t.units)}</b> <span class="muted">· ${Math.round((t.units / total) * 100)}%</span></td></tr>`).join('')}</tbody></table>
-      <div class="label" style="margin:20px 0 6px">Precisa de atenção · ${alerts.length}</div>
-      ${alerts.length ? `<ul class="alerts">${alerts.slice(0, 5).map((a) => `<li><span class="mark ${a.lvl}"></span><div><div class="what">${esc(a.what)}</div><div class="why">${esc(a.why)}</div></div><button class="icon-btn" data-action="open-item" data-id="${a.id}" aria-label="Ver ${esc(a.what)}">${icon('chevron')}</button></li>`).join('')}</ul>
-        ${alerts.length > 5 ? `<button class="btn sm block" data-action="goto-alerts" style="margin-top:8px">Ver os ${alerts.length} alertas</button>` : ''}`
-        : `<div class="empty" style="padding:16px">${icon('check')}<b>Tudo em ordem</b>Nenhum item abaixo do mínimo ou vencendo.</div>`}`,
+    ${panel('Resumo por categoria', `
+      <div class="strip" aria-hidden="true">${catRows.map((t) => `<span style="flex:${t.n || 0.001};background:${CATEGORIES[t.k].color}"></span>`).join('')}</div>
+      <table class="t compact"><thead><tr><th>Categoria</th><th class="r">Itens</th><th class="r">Com alerta</th></tr></thead><tbody>${catRows.map((t) => `<tr><td>${catTag(t.k)}</td><td class="r"><b>${t.n}</b> <span class="muted">· ${Math.round((t.n / total) * 100)}%</span></td><td class="r">${t.bad ? `<span class="tag warn">${t.bad}</span>` : '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table>
+      <p class="muted" style="font-size:12.5px;margin:14px 0 0">Saldos são contados por item porque cada um usa uma unidade própria (frasco, kit, caixa). Veja as quantidades em Estoque.</p>`,
       { label: 'Tab. 1' })}
   </div>
 

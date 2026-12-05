@@ -3,10 +3,10 @@
    ========================================================================== */
 
 const NAV = [
-  { id: 'visao-geral', label: 'Visão geral', n: '01', key: '1', view: viewOverview },
-  { id: 'estoque', label: 'Estoque', n: '02', key: '2', view: viewStock },
-  { id: 'eu', label: 'Eu', n: '03', key: '3', view: viewMe },
-  { id: 'configuracao', label: 'Configuração', n: '04', key: '4', view: viewSettings },
+  { id: 'visao-geral', label: 'Visão geral', n: '01', key: '1', ico: 'overview', view: viewOverview },
+  { id: 'estoque', label: 'Estoque', n: '02', key: '2', ico: 'flask', view: viewStock },
+  { id: 'eu', label: 'Eu', n: '03', key: '3', ico: 'building', view: viewMe },
+  { id: 'configuracao', label: 'Configuração', n: '04', key: '4', ico: 'sliders', view: viewSettings },
 ];
 const PLATFORM_NAV = { id: 'plataforma', label: 'Plataforma', view: viewPlatform };
 const PUBLIC_ROUTES = ['entrar', 'criar-conta', 'termos', 'privacidade'];
@@ -54,8 +54,8 @@ function render() {
   <header class="masthead">
     <a class="brand" href="#/${platform ? 'plataforma' : 'visao-geral'}"><span class="element">Bf</span><span class="wordmark">BioFlux</span></a>
     <nav aria-label="Principal">
-      ${NAV.map((n) => `<a href="#/${n.id}" class="${n.id === state.route ? 'on' : ''} ${lock && n.id !== 'eu' ? 'disabled' : ''}" ${n.id === state.route ? 'aria-current="page"' : ''}><span class="n">${n.n}</span>${n.label}</a>`).join('')}
-      ${platform ? `<a href="#/plataforma" class="platform ${onPlatform ? 'on' : ''}" ${onPlatform ? 'aria-current="page"' : ''}>${icon('shield')}Plataforma</a>` : ''}
+      ${NAV.map((n) => `<a href="#/${n.id}" class="${n.id === state.route ? 'on' : ''} ${lock && n.id !== 'eu' ? 'disabled' : ''}" ${n.id === state.route ? 'aria-current="page"' : ''}><span class="n">${n.n}</span><span class="ico">${icon(n.ico)}</span>${n.label}</a>`).join('')}
+      ${platform ? `<a href="#/plataforma" class="platform ${onPlatform ? 'on' : ''}" ${onPlatform ? 'aria-current="page"' : ''}><span class="ico">${icon('shield')}</span>Plataforma</a>` : ''}
     </nav>
     <div class="me">
       <div class="who"><b>${esc(u.name)}</b><span>${ROLES[u.role].label}</span></div>
@@ -91,8 +91,31 @@ function renderDrawer() {
   ($drawer.querySelector('[autofocus]') || $drawer.querySelector('input:not([type=hidden]):not([type=radio]):not([type=checkbox]), select'))?.focus();
   def.after?.();
 }
-function openDrawer(kind, data = {}) { state.drawer = { kind, ...data }; renderDrawer(); }
-function closeDrawer() { state.drawer = null; renderDrawer(); }
+let drawerReturnFocus = null;
+function openDrawer(kind, data = {}) {
+  if (!state.drawer) drawerReturnFocus = document.activeElement;
+  state.drawer = { kind, ...data }; renderDrawer();
+}
+function closeDrawer() {
+  state.drawer = null; renderDrawer();
+  // devolve o foco ao botão que abriu a gaveta (ou ao equivalente após re-render)
+  const back = drawerReturnFocus; drawerReturnFocus = null;
+  if (back && document.contains(back)) back.focus();
+  else {
+    const h1 = document.querySelector('main h1');
+    if (h1) { h1.tabIndex = -1; h1.focus(); }
+  }
+}
+function trapFocus(e) {
+  const box = document.querySelector('#drawer-root .drawer');
+  if (!box) return;
+  const f = [...box.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null);
+  if (!f.length) return;
+  const first = f[0], last = f[f.length - 1];
+  if (!box.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+}
 
 function toast(msg, kind = 'ok') {
   const root = document.getElementById('toast-root');
@@ -624,6 +647,7 @@ document.addEventListener('submit', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && state.drawer) return closeDrawer();
+  if (e.key === 'Tab' && state.drawer) return trapFocus(e);
   if (!Auth.session || state.drawer || Auth.restricted() || e.metaKey || e.ctrlKey || e.altKey) return;
   if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
   if (PUBLIC_ROUTES.includes(state.route)) return;
