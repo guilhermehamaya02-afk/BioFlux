@@ -6,7 +6,7 @@ const NAV = [
   { id: 'visao-geral', label: 'Visão geral', n: '01', key: '1', ico: 'overview', view: viewOverview },
   { id: 'estoque', label: 'Estoque', n: '02', key: '2', ico: 'flask', view: viewStock },
   { id: 'eu', label: 'Eu', n: '03', key: '3', ico: 'building', view: viewMe },
-  { id: 'configuracao', label: 'Configuração', n: '04', key: '4', ico: 'sliders', view: viewSettings },
+  { id: 'configuracao', label: 'Configuração', short: 'Ajustes', n: '04', key: '4', ico: 'sliders', view: viewSettings },
 ];
 const PLATFORM_NAV = { id: 'plataforma', label: 'Plataforma', view: viewPlatform };
 const PUBLIC_ROUTES = ['entrar', 'criar-conta', 'termos', 'privacidade'];
@@ -50,28 +50,31 @@ function render() {
   const onPlatform = current.id === 'plataforma';
   const lock = Auth.restricted();
 
+  const navLink = (n, extra = '') => `<a href="#/${n.id}" class="${n.id === state.route ? 'on' : ''} ${extra}" ${n.id === state.route ? 'aria-current="page"' : ''} ${n.short ? `aria-label="${n.label}"` : ''}>${icon(n.ico)}<span ${n.short ? `data-short="${n.short}"` : ''}>${n.label}</span>${n.key ? `<kbd aria-hidden="true">${n.key}</kbd>` : ''}</a>`;
   $app.innerHTML = `
-  <header class="masthead">
-    <a class="brand" href="#/${platform ? 'plataforma' : 'visao-geral'}"><span class="element">Bf</span><span class="wordmark">BioFlux</span></a>
-    <nav aria-label="Principal">
-      ${NAV.map((n) => `<a href="#/${n.id}" class="${n.id === state.route ? 'on' : ''} ${lock && n.id !== 'eu' ? 'disabled' : ''}" ${n.id === state.route ? 'aria-current="page"' : ''}><span class="n">${n.n}</span><span class="ico">${icon(n.ico)}</span>${n.label}</a>`).join('')}
-      ${platform ? `<a href="#/plataforma" class="platform ${onPlatform ? 'on' : ''}" ${onPlatform ? 'aria-current="page"' : ''}><span class="ico">${icon('shield')}</span>Plataforma</a>` : ''}
-    </nav>
-    <div class="me">
-      <div class="who"><b>${esc(u.name)}</b><span>${ROLES[u.role].label}</span></div>
-      <button class="icon-btn" data-action="logout" data-tip="Sair" aria-label="Sair">${icon('logout')}</button>
-    </div>
-  </header>
-  ${onPlatform ? '' : `<div class="context">
-    <span class="label">${platform ? 'Suporte' : 'Empresa'}</span>
-    ${platform ? `<div class="right" style="margin-left:0"><select data-change="context" aria-label="Empresa em visualização">${DB.data.companies.map((x) => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}${x.status !== 'ativa' ? ` — ${COMPANY_STATUS[x.status].label.toLowerCase()}` : ''}</option>`).join('')}</select></div>` : `<span class="co">${esc(c.name)}</span>`}
-    ${statusTag(c)}
-    <div class="right"><span class="date">${new Date().toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}</span></div>
-  </div>`}
-  <main class="page">
-    ${platform && !onPlatform ? `<div class="notice owner">${icon('eye')}<div>Você está vendo <b>${esc(c.name)}</b> como ${ROLES[u.role].label.toLowerCase()}. Ações aqui ficam na auditoria. Dados de pagamento do cliente não são exibidos.</div></div>` : ''}
-    ${current.view(state)}
-  </main>`;
+  <div class="shell">
+    <aside class="side">
+      <a class="brand" href="#/${platform ? 'plataforma' : 'visao-geral'}" aria-label="BioFlux, início">${brandMark()}<span class="wordmark">BioFlux</span></a>
+      ${onPlatform ? '<div class="side-co"><span class="co-kind">Equipe BioFlux</span><b class="co-name">Administração da plataforma</b></div>' : `<div class="side-co">
+        <span class="co-kind">${platform ? 'Empresa em suporte' : 'Empresa'}</span>
+        ${platform ? `<select data-change="context" aria-label="Empresa em visualização">${DB.data.companies.map((x) => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}${x.status !== 'ativa' ? ` (${COMPANY_STATUS[x.status].label.toLowerCase()})` : ''}</option>`).join('')}</select>` : `<b class="co-name">${esc(c.name)}</b>`}
+        ${statusTag(c)}
+      </div>`}
+      <nav class="side-nav" aria-label="Principal">
+        ${NAV.map((n) => navLink(n, lock && n.id !== 'eu' ? 'disabled' : '')).join('')}
+        ${platform ? `<span class="nav-group" aria-hidden="true">Administração</span>${navLink({ ...PLATFORM_NAV, ico: 'shield' }, 'platform')}` : ''}
+      </nav>
+      <div class="side-me">
+        <span class="avatar" aria-hidden="true">${u.name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
+        <div class="who"><b>${esc(u.name)}</b><span>${ROLES[u.role].label}</span></div>
+        <button class="icon-btn" data-action="logout" data-tip="Sair" aria-label="Sair">${icon('logout')}</button>
+      </div>
+    </aside>
+    <main class="page">
+      ${platform && !onPlatform ? `<div class="notice owner">${icon('eye')}<div>Você está vendo <b>${esc(c.name)}</b> como ${ROLES[u.role].label.toLowerCase()}. Ações aqui ficam na auditoria. Dados de pagamento do cliente não são exibidos.</div></div>` : ''}
+      ${current.view(state)}
+    </main>
+  </div>`;
 }
 
 function renderDrawer() {
@@ -79,15 +82,15 @@ function renderDrawer() {
   if (!d) { $drawer.innerHTML = ''; return; }
   const def = DRAWERS[d.kind](d);
   $drawer.innerHTML = `
-    <div class="scrim" data-action="close-drawer"></div>
-    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <div class="scrim" data-action="close-drawer" aria-hidden="true"></div>
+    <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
       <form data-form="${d.kind}" novalidate style="display:contents">
         <div class="drawer-head"><div>${def.eyebrow ? `<div class="eyebrow">${def.eyebrow}</div>` : ''}<h2 id="drawer-title">${def.title}</h2>${def.sub ? `<p>${def.sub}</p>` : ''}</div>
           <button type="button" class="icon-btn" data-action="close-drawer" aria-label="Fechar">${icon('close')}</button></div>
         <div class="drawer-body">${def.body}</div>
         ${def.foot !== false ? `<div class="drawer-foot">${def.foot || `<button type="button" class="btn" data-action="close-drawer">Cancelar</button><button type="submit" class="btn primary">${def.submit || 'Salvar'}</button>`}</div>` : ''}
       </form>
-    </aside>`;
+    </div>`;
   ($drawer.querySelector('[autofocus]') || $drawer.querySelector('input:not([type=hidden]):not([type=radio]):not([type=checkbox]), select'))?.focus();
   def.after?.();
 }
@@ -133,7 +136,13 @@ function go(route) {
 }
 
 /* ---------- gavetas ---------- */
-const field = (label, input, hint = '') => `<div class="field"><label>${label}</label>${input}${hint ? `<span class="hint">${hint}</span>` : ''}</div>`;
+let fieldSeq = 0;
+/* liga o rótulo ao primeiro campo (input/select/textarea) e a dica via aria-describedby */
+const field = (label, input, hint = '') => {
+  const id = `f${++fieldSeq}`;
+  const linked = input.replace(/<(input|select|textarea)\b(?![^>]*\bid=)/, `<$1 id="${id}"${hint ? ` aria-describedby="${id}-h"` : ''}`);
+  return `<div class="field"><label for="${id}">${label}</label>${linked}${hint ? `<span class="hint" id="${id}-h">${hint}</span>` : ''}</div>`;
+};
 
 const DRAWERS = {
   move(d) {
@@ -214,7 +223,7 @@ const DRAWERS = {
           <div class="panel-body">${c.status !== 'ativa' ? `<p style="margin:0 0 12px;color:var(--ink-2)">Recebeu o pagamento por fora do sistema? Confirme para dar baixa ${open.length ? 'nas faturas em aberto' : ''} e liberar o acesso na hora.</p><button type="button" class="btn accent" data-action="release-company" data-id="${c.id}">${icon('check')}Confirmar pagamento e liberar acesso</button>` : '<p class="muted" style="margin:0">Acesso ativo.</p>'}
           <p class="muted" style="margin:12px 0 0;font-size:12.5px">${icon('lock', 'sw')} Dados de cartão não ficam visíveis para a equipe BioFlux.</p></div></div>
         ${field('Plano', `<select name="plan">${Object.entries(PLANS).map(([k, p]) => `<option value="${k}" ${c.plan === k ? 'selected' : ''}>${p.name} — ${brl(p.price)}/mês</option>`).join('')}</select>`)}
-        <div><div class="label" style="margin-bottom:4px">Módulos liberados</div>${Object.entries(MODULES).map(([k, m]) => `<div class="setting"><div class="txt"><b>${m.label}</b><span>${m.desc}</span></div><span class="switch"><input type="checkbox" name="mod_${k}" ${c.modules[k] ? 'checked' : ''}/><span></span></span></div>`).join('')}</div>
+        <div><div class="label" style="margin-bottom:4px">Módulos liberados</div>${Object.entries(MODULES).map(([k, m]) => `<div class="setting"><div class="txt"><b>${m.label}</b><span>${m.desc}</span></div><span class="switch"><input type="checkbox" name="mod_${k}" aria-label="${m.label}" ${c.modules[k] ? 'checked' : ''}/><span></span></span></div>`).join('')}</div>
       </div>`,
     };
   },

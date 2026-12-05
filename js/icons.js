@@ -37,3 +37,8 @@ const ICON_PATHS = {
 function icon(name, cls = '') {
   return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 }
+
+/* marca BioFlux: frasco em quadrado arredondado (mesma da landing) */
+function brandMark(cls = '') {
+  return `<svg class="brand-mark ${cls}" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M11 8v9.5a5 5 0 0 0 10 0V8M9 8h14"/></svg>`;
+}

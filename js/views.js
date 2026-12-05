@@ -29,11 +29,11 @@ const statusTag = (c) => `<span class="tag ${COMPANY_STATUS[c.status].tag}" ${c.
 const catTag = (cat) => `<span class="cat ${CATEGORIES[cat].cls}">${CATEGORIES[cat].label}</span>`;
 
 function pageHead(num, title, desc, actions = '') {
-  return `<header class="page-head"><div><div class="eyebrow">${num}</div><h1>${title}</h1>${desc ? `<p>${desc}</p>` : ''}</div>${actions ? `<div class="actions">${actions}</div>` : ''}</header>`;
+  return `<header class="page-head"><div><h1>${title}</h1>${desc ? `<p>${desc}</p>` : ''}</div>${actions ? `<div class="actions">${actions}</div>` : ''}</header>`;
 }
 const tabsBar = (list, current, action) => `<div class="tabs" role="tablist">${list.map(([k, l, n]) => `<button role="tab" aria-selected="${current === k}" class="${current === k ? 'on' : ''}" data-action="${action}" data-tab="${k}">${l}${n !== undefined ? `<span class="n">${n}</span>` : ''}</button>`).join('')}</div>`;
 const panel = (title, body, { label = '', right = '', flush = false } = {}) => `
-  <section class="panel"><div class="panel-head">${label ? `<span class="label">${label}</span>` : ''}<h3>${title}</h3>${right ? `<div class="right">${right}</div>` : ''}</div>
+  <section class="panel"><div class="panel-head">${label ? `<span class="label">${label}</span>` : ''}<h2>${title}</h2>${right ? `<div class="right">${right}</div>` : ''}</div>
   <div class="panel-body ${flush ? 'flush' : ''}">${body}</div></section>`;
 const lockedPanel = (reason) => `<section class="panel"><div class="empty">${icon('lock')}<b>Acesso restrito</b>${esc(reason)}</div></section>`;
 
@@ -224,7 +224,7 @@ function viewStock(state) {
   </div>`;
 
   const table = items.length ? `<div class="table-wrap"><table class="t">
-    <thead><tr><th>Item</th><th>Categoria</th><th class="r">Saldo</th><th>Nível</th><th>Validade</th><th>Armazenamento</th><th></th></tr></thead>
+    <thead><tr><th>Item</th><th>Categoria</th><th class="r">Saldo</th><th>Nível</th><th>Validade</th><th>Armazenamento</th><th><span class="sr-only">Ações</span></th></tr></thead>
     <tbody>${items.map((i) => `<tr>
       <td><div class="strong">${esc(i.name)}</div><div class="sub">${esc(i.code)} · lote ${esc(i.lot)} · ${esc(i.maker)}</div></td>
       <td>${catTag(i.category)}</td>
@@ -291,7 +291,7 @@ function mePlan(c, u) {
     <div class="usage">${usageRow('Itens cadastrados', DB.itemsOf(c.id).length, plan.items)}${usageRow('Usuários', DB.usersOf(c.id).length, plan.users)}</div>
   </div>`;
 
-  const invoiceTable = `<table class="t"><thead><tr><th>Número</th><th>Emissão</th><th class="r">Valor</th><th>Situação</th><th></th></tr></thead><tbody>
+  const invoiceTable = `<table class="t"><thead><tr><th>Número</th><th>Emissão</th><th class="r">Valor</th><th>Situação</th><th><span class="sr-only">Ações</span></th></tr></thead><tbody>
     ${invoices.map((f) => `<tr><td class="mono">${f.number}</td><td>${fmtDate(f.date)}</td><td class="r mono">${brl(f.amount)}</td>
       <td>${f.status === 'paga' ? '<span class="tag ok">Paga</span>' : '<span class="tag crit">Em aberto</span>'}</td>
       <td class="actions">${f.status === 'paga' ? `<button class="btn ghost sm" data-action="invoice-pdf">${icon('file')}PDF</button>` : canPay ? `<button class="btn accent sm" data-action="pay-invoice" data-id="${f.id}">Pagar</button>` : ''}</td></tr>`).join('')}
@@ -364,7 +364,7 @@ function viewSettings(state) {
         <div class="setting"><div class="txt"><b>Gerar backup agora</b><span>Itens, lotes, movimentações e equipe desta empresa.</span></div><button class="btn primary" data-action="backup-now">${icon('download')}Baixar</button></div>
         <div class="setting"><div class="txt"><b>Restaurar de um arquivo</b><span>Substitui itens e movimentações pelos do arquivo.</span></div><label class="btn">${icon('upload')}Escolher arquivo<input type="file" accept="application/json,.json" data-change="backup-restore" hidden/></label></div>
         <div class="setting"><div class="txt"><b>Backup automático</b><span>Cópia em nuvem com retenção de 30 dias.</span></div>
-          <select class="input" style="width:170px" data-change="auto-backup">${[['desligado', 'Desligado'], ['diario', 'Diário, 02:00'], ['semanal', 'Semanal, domingo']].map(([k, l]) => `<option value="${k}" ${c.prefs.autoBackup === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`)}
+          <select class="input" style="width:170px" data-change="auto-backup" aria-label="Frequência do backup automático">${[['desligado', 'Desligado'], ['diario', 'Diário, 02:00'], ['semanal', 'Semanal, domingo']].map(([k, l]) => `<option value="${k}" ${c.prefs.autoBackup === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`)}
       ${panel('Boas práticas', `<p style="margin-top:0;color:var(--ink-2)">A RDC 786/2023 exige rastreabilidade de lotes e validades. Recomendamos:</p>
         <ol style="padding-left:18px;margin:0;display:grid;gap:6px;color:var(--ink-2)"><li>backup automático ligado;</li><li>uma cópia mensal guardada fora do laboratório;</li><li>restauração testada a cada trimestre.</li></ol>`)}
     </div>`;
@@ -372,7 +372,7 @@ function viewSettings(state) {
     const canEdit = Auth.can('empresa.editar');
     body = `<div style="max-width:760px">${panel('Alertas e regras', `
       <div class="setting"><div class="txt"><b>Alerta de validade</b><span>Itens que vencem dentro deste prazo aparecem no resumo.</span></div>
-        <select class="input" style="width:130px" data-change="pref-expiry" ${canEdit ? '' : 'disabled'}>${[15, 30, 45, 60, 90].map((d) => `<option value="${d}" ${c.prefs.expiryAlertDays === d ? 'selected' : ''}>${d} dias</option>`).join('')}</select></div>
+        <select class="input" style="width:130px" data-change="pref-expiry" aria-label="Antecedência do alerta de validade" ${canEdit ? '' : 'disabled'}>${[15, 30, 45, 60, 90].map((d) => `<option value="${d}" ${c.prefs.expiryAlertDays === d ? 'selected' : ''}>${d} dias</option>`).join('')}</select></div>
       <div class="setting"><div class="txt"><b>Bloquear saída de lote vencido</b><span>Impede registrar saída de itens com validade expirada.</span></div><span class="switch"><input type="checkbox" data-change="pref-flag" data-key="blockExpired" ${c.prefs.blockExpired ? 'checked' : ''} ${canEdit ? '' : 'disabled'}/><span></span></span></div>
       <div class="setting"><div class="txt"><b>Exigir observação na saída</b><span>Setor, equipamento ou motivo do consumo.</span></div><span class="switch"><input type="checkbox" data-change="pref-flag" data-key="requireNote" ${c.prefs.requireNote ? 'checked' : ''} ${canEdit ? '' : 'disabled'}/><span></span></span></div>
       ${canEdit ? '' : '<p class="muted" style="margin:14px 0 0;font-size:12.5px">Somente o gestor altera preferências.</p>'}`)}</div>`;
@@ -416,7 +416,7 @@ function viewPlatform(state) {
   if (tab === 'empresas') {
     const order = { pendente: 0, suspensa: 1, ativa: 2 };
     body = panel('Empresas clientes', `<div class="table-wrap"><table class="t">
-      <thead><tr><th>Empresa</th><th>Plano</th><th>Situação</th><th class="r">Usuários</th><th class="r">Itens</th><th class="r">Módulos</th><th class="r">Em aberto</th><th></th></tr></thead>
+      <thead><tr><th>Empresa</th><th>Plano</th><th>Situação</th><th class="r">Usuários</th><th class="r">Itens</th><th class="r">Módulos</th><th class="r">Em aberto</th><th><span class="sr-only">Ações</span></th></tr></thead>
       <tbody>${[...clients].sort((a, b) => order[a.status] - order[b.status]).map((c) => {
         const open = DB.openInvoices(c.id);
         return `<tr><td><div class="strong">${esc(c.name)}</div><div class="sub">${esc(c.cnpj)} · ${esc(c.city)}</div></td>
@@ -440,7 +440,7 @@ function viewPlatform(state) {
     const can = Auth.check('plataforma.pagamentos');
     const pending = by('pendente').length + by('suspensa').length;
     body = `<div class="master-switch">
-        <div><div class="label" style="color:var(--owner)">Chave do proprietário</div><h3>Cobrança online</h3>
+        <div><div class="label" style="color:var(--owner)">Chave do proprietário</div><h2>Cobrança online</h2>
           <p>Quando ligada, os clientes veem faturas, cadastram o cartão e pagam pelo sistema. Empresas aguardando pagamento passam a entrar só na área de pagamento e são liberadas automaticamente ao pagar.</p>
           <div class="state">${payments ? `LIGADA desde ${fmtDateTime(d.platform.paymentsChangedAt)}` : 'DESLIGADA — liberação manual pela equipe'}</div></div>
         ${can.ok ? `<label class="switch lg"><input type="checkbox" data-change="payments-master" ${payments ? 'checked' : ''} aria-label="Cobrança online"/><span></span></label>` : `<span class="tag owner" data-tip="${esc(can.reason)}">${icon('lock')}só proprietário</span>`}
@@ -453,7 +453,7 @@ function viewPlatform(state) {
           <div class="setting"><div class="txt"><b>Dados de cartão</b><span>Ficam somente no intermediador. Nem o proprietário nem a equipe BioFlux têm acesso.</span></div><span class="tag ok">protegido</span></div>`)}
       </div>`;
   } else if (tab === 'lgpd') {
-    body = panel('Solicitações de titulares', `<div class="table-wrap"><table class="t"><thead><tr><th>Data</th><th>Titular</th><th>Empresa</th><th>Pedido</th><th>Situação</th><th></th></tr></thead><tbody>
+    body = panel('Solicitações de titulares', `<div class="table-wrap"><table class="t"><thead><tr><th>Data</th><th>Titular</th><th>Empresa</th><th>Pedido</th><th>Situação</th><th><span class="sr-only">Ações</span></th></tr></thead><tbody>
       ${d.privacyRequests.map((r) => { const u = DB.user(r.userId); return `<tr><td class="mono muted">${fmtDateTime(r.date)}</td><td>${esc(u?.name || '—')}<div class="sub">${esc(u?.email || '')}</div></td><td>${esc(DB.company(u?.companyId)?.name || 'BioFlux')}</td><td>${r.type === 'exclusao' ? 'Exclusão da conta' : esc(r.type)}</td><td>${r.status === 'aberta' ? '<span class="tag warn">Aberta</span>' : '<span class="tag ok">Concluída</span>'}</td><td class="actions">${r.status === 'aberta' ? `<button class="btn sm" data-action="lgpd-close" data-id="${r.id}">Marcar como atendida</button>` : ''}</td></tr>`; }).join('')}
     </tbody></table></div>`, { flush: true });
   } else if (tab === 'matriz') {
@@ -480,22 +480,25 @@ function viewPlatform(state) {
    ========================================================================== */
 function publicArt() {
   return `<aside class="public-art">
-    <div class="top"><span class="element">Bf</span><span class="wordmark">BioFlux</span></div>
+    <div class="top">${brandMark()}<span class="wordmark">BioFlux</span></div>
     <div class="hero">
-      <span class="element lg">Bf</span>
-      <div><h1>Cada lote rastreado, do recebimento à bancada.</h1></div>
+      <h1>Cada lote rastreado, do recebimento à bancada.</h1>
       <p class="lead">Estoque de reagentes, testes rápidos e insumos com alertas de validade, histórico de movimentações e acesso por nível de permissão.</p>
-      <div class="spec"><div><b>RDC 786</b><span class="label">rastreabilidade</span></div><div><b>5 níveis</b><span class="label">de acesso</span></div><div><b>LGPD</b><span class="label">conformidade</span></div></div>
+      <ul class="spec">
+        <li><span class="tag warn">Vence em 9 dias</span><span class="mono">HMG-24117</span><span>Reagente Hemograma</span></li>
+        <li><span class="tag crit">Ruptura</span><span class="mono">LN-90215</span><span>Luva Nitrílica M</span></li>
+        <li><span class="tag ok">Lote regular</span><span class="mono">GL-77310</span><span>Glicose GOD-PAP</span></li>
+      </ul>
     </div>
+    <p class="foot">Validade por lote (FEFO), cinco níveis de acesso e dados tratados conforme a LGPD.</p>
   </aside>`;
 }
 
 function viewLogin(error) {
   const demo = ['u_owner', 'u_root', 'u_marina', 'u_rafael', 'u_ana', 'u_paulo'].map((id) => DB.user(id)).filter(Boolean);
   return `<div class="public">${publicArt()}
-    <div class="public-form"><form class="public-box" data-form="login" novalidate>
-      <div class="label" style="margin-bottom:10px">Acesso</div>
-      <h2>Entrar no BioFlux</h2>
+    <main class="public-form"><form class="public-box" data-form="login" novalidate>
+      <h1>Entrar no BioFlux</h1>
       <p>Use o e-mail cadastrado pela sua empresa.</p>
       <div class="form">
         <div class="field"><label for="login-email">E-mail</label><input id="login-email" class="input" name="email" type="email" autocomplete="username" placeholder="nome@laboratorio.com.br" required/></div>
@@ -504,11 +507,11 @@ function viewLogin(error) {
       </div>
       ${error ? `<div class="notice warn" style="margin:16px 0 0">${icon('alert')}<div>${esc(error)}</div></div>` : ''}
       <p class="alt-line">Laboratório novo? <a href="#/criar-conta"><b>Criar conta</b></a></p>
-      <div class="demo"><div class="label">Contas de demonstração · senha livre</div>
+      <div class="demo"><div class="label">Contas de demonstração, com qualquer senha</div>
         <div class="demo-list">${demo.map((u) => `<button type="button" class="demo-acc" data-action="demo-login" data-email="${esc(u.email)}"><b>${esc(u.name)}</b><span>${u.companyId ? esc(DB.company(u.companyId).name) : 'Plataforma BioFlux'}</span>${roleTag(u.role)}</button>`).join('')}</div>
       </div>
       <p class="muted" style="font-size:12px;margin-top:22px"><a href="#/termos">Termos de Serviço</a> · <a href="#/privacidade">Política de Privacidade</a></p>
-    </form></div></div>`;
+    </form></main></div>`;
 }
 
 /* ---------- criar conta ---------- */
@@ -532,12 +535,12 @@ function viewSignup(st) {
   let body = '';
   if (st.step === 4) {
     body = `<div class="signup-card"><div class="done-mark">${icon('check')}</div>
-      <h2>Cadastro recebido.</h2>
+      <h1>Cadastro recebido.</h1>
       <p>A conta de <b>${esc(d.company)}</b> foi criada e está <b>aguardando pagamento</b>. Assim que a equipe BioFlux confirmar o pagamento do plano ${PLANS[d.plan].name}, o acesso de <b>${esc(d.email)}</b> é liberado.</p>
       <div class="summary-box"><span class="label">Registro de consentimento</span><span>Termos de Serviço v${TERMS_VERSION} · Política de Privacidade v${TERMS_VERSION}</span><span class="mono muted">${fmtDateTime(st.doneAt)}</span></div>
       <div class="signup-nav"><span></span><a class="btn primary" href="#/entrar">Ir para o login</a></div></div>`;
   } else if (st.step === 1) {
-    body = `<div class="signup-card"><div class="label">Etapa 1 de 3</div><h2>Dados do laboratório</h2><p>Usados para faturamento e para identificar sua empresa na plataforma.</p>
+    body = `<div class="signup-card"><div class="label">Etapa 1 de 3</div><h1>Dados do laboratório</h1><p>Usados para faturamento e para identificar sua empresa na plataforma.</p>
       <div class="form">
         <div class="row">${f('company', 'Nome fantasia', 'autocomplete="organization" autofocus')}${f('legal', 'Razão social')}</div>
         <div class="row">${f('cnpj', 'CNPJ', 'inputmode="numeric" placeholder="00.000.000/0000-00"')}${f('phone', 'Telefone', 'inputmode="tel" placeholder="(00) 0000-0000"')}</div>
@@ -546,7 +549,7 @@ function viewSignup(st) {
       </div></div>`;
   } else if (st.step === 2) {
     const score = passwordScore(d.password);
-    body = `<div class="signup-card"><div class="label">Etapa 2 de 3</div><h2>Responsável pela conta</h2><p>Esta pessoa será o <b>Gestor</b>: convida a equipe, define níveis de acesso e cuida do plano.</p>
+    body = `<div class="signup-card"><div class="label">Etapa 2 de 3</div><h1>Responsável pela conta</h1><p>Esta pessoa será o <b>Gestor</b>: convida a equipe, define níveis de acesso e cuida do plano.</p>
       <div class="form">
         <div class="row">${f('name', 'Nome completo', 'autocomplete="name" autofocus')}${f('role', 'Cargo', 'placeholder="Responsável técnico"')}</div>
         ${f('email', 'E-mail profissional', 'type="email" autocomplete="email"', 'Será o seu login.')}
@@ -559,7 +562,7 @@ function viewSignup(st) {
   } else {
     const box = (doc, href) => `<div class="legal-excerpt" tabindex="0" aria-label="${doc.title}">${doc.sections.map(([, t, h]) => `<h4>${t}</h4>${h}`).join('')}</div><p style="margin:8px 0 18px;font-size:12.5px"><a href="${href}" target="_blank" rel="noopener">Abrir ${doc.title} completa em nova aba ↗</a></p>`;
     const chk = (k, html, req) => `<label class="checkbox ${e[k] ? 'error' : ''}"><input type="checkbox" data-su="${k}" ${d[k] ? 'checked' : ''}/><span>${html}${req ? ' <span class="req">*</span>' : ' <span class="muted">(opcional)</span>'}${e[k] ? `<br/><span class="err" style="color:var(--crit);font-size:12px">${esc(e[k])}</span>` : ''}</span></label>`;
-    body = `<div class="signup-card"><div class="label">Etapa 3 de 3</div><h2>Termos e privacidade</h2><p>Leia os pontos principais. Cada aceite fica registrado com data, hora e versão do documento, como exige a LGPD.</p>
+    body = `<div class="signup-card"><div class="label">Etapa 3 de 3</div><h1>Termos e privacidade</h1><p>Leia os pontos principais. Cada aceite fica registrado com data, hora e versão do documento, como exige a LGPD.</p>
       <div class="label" style="margin-bottom:8px">Termos de Serviço · v${TERMS_VERSION}</div>${box(TERMS, '#/termos')}
       <div class="label" style="margin-bottom:8px">Política de Privacidade · v${TERMS_VERSION}</div>${box(PRIVACY, '#/privacidade')}
       <div class="consents">
@@ -571,7 +574,7 @@ function viewSignup(st) {
   }
 
   return `<div class="signup">
-    <header class="signup-top"><span class="element">Bf</span><span class="wordmark">BioFlux</span><span class="label" style="margin-left:8px">Criar conta</span><span class="right">Já tem conta? <a href="#/entrar"><b>Entrar</b></a></span></header>
+    <header class="signup-top">${brandMark()}<span class="wordmark">BioFlux</span><span class="label" style="margin-left:8px">Criar conta</span><span class="right">Já tem conta? <a href="#/entrar"><b>Entrar</b></a></span></header>
     <main class="signup-main">
       <ol class="steps">${SIGNUP_STEPS.map(([t, s], i) => `<li class="${st.step === i + 1 ? 'on' : ''} ${st.step > i + 1 ? 'done' : ''}"><span class="num">0${i + 1}</span><div><b>${t}</b><span>${s}</span></div></li>`).join('')}</ol>
       <form data-form="signup" novalidate>${body}
@@ -582,9 +585,9 @@ function viewSignup(st) {
 
 function viewDoc(doc, otherHref, otherLabel) {
   return `<div class="signup">
-    <header class="signup-top"><a href="#/entrar" style="display:flex;align-items:center;gap:12px;color:inherit;text-decoration:none"><span class="element">Bf</span><span class="wordmark">BioFlux</span></a><span class="label" style="margin-left:8px">${doc.title}</span>
+    <header class="signup-top"><a href="#/entrar" style="display:flex;align-items:center;gap:12px;color:inherit;text-decoration:none">${brandMark()}<span class="wordmark">BioFlux</span></a><span class="label" style="margin-left:8px">${doc.title}</span>
       <span class="right"><a href="${otherHref}">${otherLabel}</a> · <a href="${Auth.session ? '#/visao-geral' : '#/entrar'}">${Auth.session ? 'Voltar ao sistema' : 'Entrar'}</a></span></header>
-    <div class="doc">
+    <main class="doc">
       <nav aria-label="Seções">${doc.sections.map(([id, t], i) => `<a href="#" data-action="doc-jump" data-id="${id}"><span class="mono muted">${String(i + 1).padStart(2, '0')}</span> ${t}</a>`).join('')}</nav>
       <article>
         <div class="notice warn draft">${icon('alert')}<div><b>Minuta.</b> Texto-modelo para o protótipo: precisa de revisão jurídica e dos dados reais da empresa (campos entre colchetes) antes do lançamento.</div></div>
@@ -592,5 +595,5 @@ function viewDoc(doc, otherHref, otherLabel) {
         <div class="meta">Versão ${doc.version} · vigente desde ${new Date(doc.date + 'T12:00:00').toLocaleDateString('pt-BR')}</div>
         ${doc.sections.map(([id, t, h], i) => `<h2 id="sec-${id}"><span class="mono">${String(i + 1).padStart(2, '0')}</span>${t}</h2>${h}`).join('')}
       </article>
-    </div></div>`;
+    </main></div>`;
 }
