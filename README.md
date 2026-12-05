@@ -1,6 +1,6 @@
 # BioFlux — controle de estoque bioquímico
 
-Protótipo de front-end (HTML/CSS/JS puro, sem build). Dados de demonstração ficam no `localStorage` do navegador.
+Protótipo de front-end (HTML/CSS/JS puro, sem build). Os dados ficam no `localStorage` do navegador e começam vazios.
 
 ## Rodar
 
@@ -8,13 +8,13 @@ Protótipo de front-end (HTML/CSS/JS puro, sem build). Dados de demonstração f
 cd bioflux && python3 -m http.server 4173
 ```
 
-Abra http://localhost:4173 e entre com uma das contas de demonstração (sem senha). Contas criadas pelo cadastro usam senha.
+Abra http://localhost:4173. No primeiro acesso, crie a conta do proprietário (nome, e-mail e senha). Laboratórios entram pelo cadastro; usuários convidados definem a senha no primeiro login.
 
 ## Estrutura
 
 | Arquivo | Papel |
 |---|---|
-| `js/data.js` | Modelo de dados, seed de demonstração e `DB` (troque por chamadas à API depois) |
+| `js/data.js` | Modelo de dados, base inicial vazia e `DB` (troque por chamadas à API depois) |
 | `js/auth.js` | Papéis, permissões e sessão |
 | `js/legal.js` | Termos de Serviço e Política de Privacidade (minutas) |
 | `js/views.js` | Telas: Visão geral, Estoque, Eu, Configuração, Plataforma, Login |
@@ -24,7 +24,7 @@ Abra http://localhost:4173 e entre com uma das contas de demonstração (sem sen
 ## Níveis de permissão
 
 **Plataforma (empresa BioFlux)**
-- **Proprietário**: dono do sistema. Tudo do administrador geral, mais: gerir a equipe BioFlux (adicionar/desativar administradores), ligar ou desligar a cobrança online e restaurar os dados de demonstração.
+- **Proprietário**: dono do sistema. Tudo do administrador geral, mais: gerir a equipe BioFlux (adicionar/desativar administradores), ligar ou desligar a cobrança online e apagar todos os dados (mantendo a conta do proprietário).
 - **Administrador geral**: equipe BioFlux. Libera, bloqueia ou deixa empresas *aguardando pagamento*, ajusta módulos e planos, dá suporte e confirma pagamentos recebidos por fora.
 
 **Empresa cliente**

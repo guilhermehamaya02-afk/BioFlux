@@ -44,7 +44,8 @@ const ROLE_PERMS = {
   leitor: ['estoque.ver'],
 };
 
-const SESSION_KEY = 'bioflux:session:v2';
+const validPassword = (p) => !!p && p.length >= 8 && /[A-Za-z]/.test(p) && /\d/.test(p);
+const SESSION_KEY = 'bioflux:session:v3';
 
 async function sha256(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -64,7 +65,11 @@ const Auth = {
   async login(email, password) {
     const user = DB.data.users.find((u) => u.email.toLowerCase() === String(email).trim().toLowerCase());
     if (!user) throw new Error('Nenhuma conta encontrada com este e-mail.');
-    if (user.passHash && (await sha256(password + user.id)) !== user.passHash) throw new Error('Senha incorreta.');
+    if (!user.passHash) {
+      // convidado sem senha ainda: o primeiro login define a senha
+      if (!validPassword(password)) throw new Error('Primeiro acesso: crie uma senha com 8+ caracteres, letras e números.');
+      user.passHash = await sha256(password + user.id); DB.save();
+    } else if ((await sha256(password + user.id)) !== user.passHash) throw new Error('Senha incorreta.');
     if (!user.active) throw new Error('Esta conta está desativada. Fale com o gestor da sua empresa.');
 
     let restricted = false;
@@ -77,7 +82,7 @@ const Auth = {
         else throw new Error(`O acesso de ${c.name} está bloqueado. Motivo: ${c.suspendReason || 'contate o suporte BioFlux'}.`);
       }
     }
-    this.session = { userId: user.id, companyId: user.companyId || DB.data.companies[0].id, restricted };
+    this.session = { userId: user.id, companyId: user.companyId || DB.data.companies[0]?.id || null, restricted };
     this.persist();
     return user;
   },

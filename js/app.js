@@ -43,7 +43,8 @@ function render() {
   const u = Auth.user();
   const c = Auth.company();
   const platform = Auth.isPlatform();
-  const routes = platform ? [...NAV, PLATFORM_NAV] : NAV;
+  const nav = c ? NAV : [];
+  const routes = platform ? [...nav, PLATFORM_NAV] : nav;
   if (Auth.restricted()) { state.route = 'eu'; state.meTab = 'plano'; }
   const current = routes.find((x) => x.id === state.route) || (platform ? PLATFORM_NAV : NAV[0]);
   state.route = current.id;
@@ -61,7 +62,7 @@ function render() {
         ${statusTag(c)}
       </div>`}
       <nav class="side-nav" aria-label="Principal">
-        ${NAV.map((n) => navLink(n, lock && n.id !== 'eu' ? 'disabled' : '')).join('')}
+        ${nav.map((n) => navLink(n, lock && n.id !== 'eu' ? 'disabled' : '')).join('')}
         ${platform ? `<span class="nav-group" aria-hidden="true">Administração</span>${navLink({ ...PLATFORM_NAV, ico: 'shield' }, 'platform')}` : ''}
       </nav>
       <div class="side-me">
@@ -294,6 +295,21 @@ const SUBMIT = {
   async login(form) {
     try { await Auth.login(form.email.value, form.password.value); state.loginError = ''; go(Auth.restricted() ? 'eu' : Auth.isPlatform() ? 'plataforma' : 'visao-geral'); }
     catch (e) { state.loginError = e.message; render(); }
+  },
+
+  async 'owner-setup'(form) {
+    if (DB.ownerReady()) return;
+    const name = form.name.value.trim(), email = form.email.value.trim(), p1 = form.password.value, p2 = form.password2.value;
+    let err = '';
+    if (name.split(/\s+/).length < 2) err = 'Informe nome e sobrenome.';
+    else if (!validEmail(email)) err = 'E-mail inválido.';
+    else if (!validPassword(p1)) err = 'A senha precisa de 8+ caracteres, com letras e números.';
+    else if (p1 !== p2) err = 'As senhas não coincidem.';
+    if (err) { state.loginError = err; render(); return; }
+    const o = DB.user('u_owner');
+    o.name = name; o.email = email; o.passHash = await sha256(p1 + o.id);
+    DB.log(o.id, null, 'Conta do proprietário criada', email); DB.save();
+    await Auth.login(email, p1); state.loginError = ''; go('plataforma');
   },
 
   async signup() {
@@ -552,9 +568,9 @@ const ACTIONS = {
   },
 
   'reset-demo'() {
-    if (!Auth.isOwner() || !confirm('Apagar todos os dados deste navegador e recriar a demonstração?')) return;
-    DB.reset(); Auth.session.userId = 'u_owner'; Auth.session.companyId = DB.data.companies[0].id; Auth.persist();
-    render(); toast('Dados de demonstração restaurados');
+    if (!Auth.isOwner() || !confirm('Apagar todas as empresas, itens e movimentações? Sua conta de proprietário é mantida.')) return;
+    DB.reset(); Auth.session.userId = 'u_owner'; Auth.session.companyId = null; Auth.persist();
+    state.route = 'plataforma'; render(); toast('Dados apagados');
   },
 };
 

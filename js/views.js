@@ -175,7 +175,7 @@ function viewOverview(state) {
       { label: 'Fig. 1', right: `<div class="seg" role="group" aria-label="Período">${[4, 8, 12].map((w) => `<button class="${state.chartWeeks === w ? 'on' : ''}" data-action="chart-weeks" data-weeks="${w}" aria-pressed="${state.chartWeeks === w}">${w} sem.</button>`).join('')}</div><button class="btn ghost sm" data-action="chart-table">${state.chartTable ? 'Gráfico' : 'Tabela'}</button>` })}
 
     ${panel('Resumo por categoria', `
-      <div class="strip" aria-hidden="true">${catRows.map((t) => `<span style="flex:${t.n || 0.001};background:${CATEGORIES[t.k].color}"></span>`).join('')}</div>
+      ${catRows.some((t) => t.n) ? `<div class="strip" aria-hidden="true">${catRows.map((t) => `<span style="flex:${t.n || 0.001};background:${CATEGORIES[t.k].color}"></span>`).join('')}</div>` : ''}
       <table class="t compact"><thead><tr><th>Categoria</th><th class="r">Itens</th><th class="r">Com alerta</th></tr></thead><tbody>${catRows.map((t) => `<tr><td>${catTag(t.k)}</td><td class="r"><b>${t.n}</b> <span class="muted">· ${Math.round((t.n / total) * 100)}%</span></td><td class="r">${t.bad ? `<span class="tag warn">${t.bad}</span>` : '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table>
       <p class="muted" style="font-size:12.5px;margin:14px 0 0">Saldos são contados por item porque cada um usa uma unidade própria (frasco, kit, caixa). Veja as quantidades em Estoque.</p>`,
       { label: 'Tab. 1' })}
@@ -383,7 +383,7 @@ function viewSettings(state) {
       <div class="setting"><div class="txt"><b>Versão</b><span>BioFlux 0.2 · protótipo, dados salvos neste navegador</span></div></div>
       <div class="setting"><div class="txt"><b>Atalhos de teclado</b><span><span class="mono">1–4</span> seções · <span class="mono">E</span> entrada · <span class="mono">S</span> saída · <span class="mono">Esc</span> fecha</span></div></div>
       <div class="setting"><div class="txt"><b>Documentos</b><span><a href="#/termos">Termos de Serviço</a> · <a href="#/privacidade">Política de Privacidade</a> · versão ${TERMS_VERSION}</span></div></div>
-      <div class="setting"><div class="txt"><b>Restaurar dados de demonstração</b><span>Apaga tudo o que foi registrado neste navegador.</span></div>${Auth.isOwner() ? '<button class="btn danger" data-action="reset-demo">Restaurar</button>' : '<span class="tag owner">só proprietário</span>'}</div>`)}</div>`;
+      <div class="setting"><div class="txt"><b>Apagar todos os dados</b><span>Remove empresas, itens e movimentações. Sua conta de proprietário é mantida.</span></div>${Auth.isOwner() ? '<button class="btn danger" data-action="reset-demo">Apagar</button>' : '<span class="tag owner">só proprietário</span>'}</div>`)}</div>`;
   }
   return `${pageHead('04 / Configuração', 'Configuração', 'Backup, preferências de alerta e níveis de acesso.')}
     ${tabsBar([['backup', 'Backup'], ['preferencias', 'Preferências'], ['permissoes', 'Níveis de acesso'], ['sistema', 'Sistema']], tab, 'cfg-tab')}${body}`;
@@ -495,7 +495,24 @@ function publicArt() {
 }
 
 function viewLogin(error) {
-  const demo = ['u_owner', 'u_root', 'u_marina', 'u_rafael', 'u_ana', 'u_paulo'].map((id) => DB.user(id)).filter(Boolean);
+  const foot = '<p class="muted" style="font-size:12px;margin-top:22px"><a href="#/termos">Termos de Serviço</a> · <a href="#/privacidade">Política de Privacidade</a></p>';
+  const notice = error ? `<div class="notice warn" style="margin:16px 0 0">${icon('alert')}<div>${esc(error)}</div></div>` : '';
+  if (!DB.ownerReady()) {
+    // primeiro acesso: a base está vazia e a conta principal ainda não tem e-mail e senha
+    return `<div class="public">${publicArt()}
+    <main class="public-form"><form class="public-box" data-form="owner-setup" novalidate>
+      <h1>Criar conta do proprietário</h1>
+      <p>Primeiro acesso ao BioFlux. Esta será a conta principal da plataforma, acima dos administradores gerais.</p>
+      <div class="form">
+        <div class="field"><label for="ow-name">Nome completo</label><input id="ow-name" class="input" name="name" autocomplete="name" required/></div>
+        <div class="field"><label for="ow-email">E-mail</label><input id="ow-email" class="input" name="email" type="email" autocomplete="username" required/></div>
+        <div class="field"><label for="ow-pass">Senha</label><input id="ow-pass" class="input" name="password" type="password" autocomplete="new-password" aria-describedby="ow-pass-h"/><span class="hint" id="ow-pass-h">Mínimo de 8 caracteres, com letras e números.</span></div>
+        <div class="field"><label for="ow-pass2">Confirmar senha</label><input id="ow-pass2" class="input" name="password2" type="password" autocomplete="new-password"/></div>
+        <button class="btn primary lg block" type="submit">Criar conta e entrar</button>
+      </div>
+      ${notice}${foot}
+    </form></main></div>`;
+  }
   return `<div class="public">${publicArt()}
     <main class="public-form"><form class="public-box" data-form="login" novalidate>
       <h1>Entrar no BioFlux</h1>
@@ -505,12 +522,9 @@ function viewLogin(error) {
         <div class="field"><label for="login-pass">Senha</label><input id="login-pass" class="input" name="password" type="password" autocomplete="current-password"/></div>
         <button class="btn primary lg block" type="submit">Entrar</button>
       </div>
-      ${error ? `<div class="notice warn" style="margin:16px 0 0">${icon('alert')}<div>${esc(error)}</div></div>` : ''}
+      ${notice}
       <p class="alt-line">Laboratório novo? <a href="#/criar-conta"><b>Criar conta</b></a></p>
-      <div class="demo"><div class="label">Contas de demonstração, com qualquer senha</div>
-        <div class="demo-list">${demo.map((u) => `<button type="button" class="demo-acc" data-action="demo-login" data-email="${esc(u.email)}"><b>${esc(u.name)}</b><span>${u.companyId ? esc(DB.company(u.companyId).name) : 'Plataforma BioFlux'}</span>${roleTag(u.role)}</button>`).join('')}</div>
-      </div>
-      <p class="muted" style="font-size:12px;margin-top:22px"><a href="#/termos">Termos de Serviço</a> · <a href="#/privacidade">Política de Privacidade</a></p>
+      ${foot}
     </form></main></div>`;
 }
 
