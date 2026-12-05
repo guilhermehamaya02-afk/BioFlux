@@ -242,13 +242,6 @@ tr:has(.badge.crit) .life i { background: var(--crit-bar); }
 .fefo li.next { border-color: var(--warn-line); box-shadow: inset 3px 0 0 var(--warn-bar); }
 .fefo .mono { font-weight: 500; }
 
-.scan { position: relative; display: grid; justify-items: center; gap: var(--sp-2); padding: var(--sp-5) var(--sp-4) var(--sp-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); }
-.barcode {
-  width: min(220px, 100%); height: 64px;
-  background: repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 4px, var(--ink) 4px 5px, transparent 5px 8px, var(--ink) 8px 11px, transparent 11px 12px, var(--ink) 12px 13px, transparent 13px 17px);
-}
-.scan::after { content: ""; position: absolute; left: 12%; right: 12%; top: 50px; height: 2px; background: var(--crit-bar); box-shadow: 0 0 8px rgba(220, 38, 38, .6); }
-.scan .mono { font-size: var(--fs-sm); letter-spacing: .06em; color: var(--ink-2); }
 
 .rooms { display: grid; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); overflow: hidden; }
 .rooms li { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--sp-3); align-items: center; padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--line); font-size: var(--fs-sm); }
@@ -419,13 +412,15 @@ tr:has(.badge.crit) .life i { background: var(--crit-bar); }
 
   /* bento: FEFO grande à esquerda, leitura e salas empilhadas, rastreio em faixa larga */
   .bento { grid-template-columns: repeat(12, 1fr); grid-auto-rows: minmax(0, auto); }
-  /* linha 1: FEFO largo + leitura; linha 2: salas + rastreio largo (diagonal) */
+  /* linha 1: FEFO largo + salas; linha 2: rastreio em faixa inteira */
   .tile-fefo { grid-column: 1 / 8; background: var(--surface); }
-  .tile-scan { grid-column: 8 / 13; }
-  .tile-rooms { grid-column: 1 / 6; }
-  .tile-trace { grid-column: 6 / 13; background: var(--surface); }
+  .tile-rooms { grid-column: 8 / 13; }
+  .tile-trace { grid-column: 1 / 13; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); align-items: center; }
   .tile-fefo h3, .tile-trace h3 { font-size: 1.625rem; }
-  .chain { grid-template-columns: repeat(2, 1fr); }
+  .chain { grid-template-columns: repeat(4, 1fr); gap: var(--sp-5); }
+  .chain li:not(:last-child)::after {
+    content: ""; position: absolute; top: 50%; right: calc(var(--sp-5) * -1); width: var(--sp-5); height: 2px; background: var(--line-strong);
+  }
 
   .trace-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--sp-16); align-items: start; }
   .trust { padding-top: var(--sp-2); }
