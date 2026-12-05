@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BioFlux — Controle de estoque para clínicas e laboratórios</title>
+  <meta name="description" content="Controle de lotes, validade (FEFO) e temperatura de reagentes e insumos para clínicas médicas, odontológicas e laboratórios de análises clínicas." />
+  <meta name="theme-color" content="#F8FAFC" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230369A1'/%3E%3Cpath d='M11 8v9.5a5 5 0 0 0 10 0V8' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3Cpath d='M9 8h14' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+  <!-- ============ Navegação ============ -->
+  <header class="nav" data-nav>
+    <div class="wrap nav-inner">
+      <a class="brand" href="#topo" aria-label="BioFlux, início">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M11 8v9.5a5 5 0 0 0 10 0V8M9 8h14"/></svg>
+        <span>BioFlux</span>
+      </a>
+
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="menu" data-nav-toggle>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span class="sr-only">Abrir menu</span>
+      </button>
+
+      <nav id="menu" class="nav-menu" aria-label="Principal">
+        <ul>
+          <li><a href="#recursos">Recursos</a></li>
+          <li><a href="#rastreabilidade">Rastreabilidade</a></li>
+          <li><a href="#planos">Planos</a></li>
+          <li><a href="#faq">FAQ</a></li>
+        </ul>
+        <a class="btn btn-primary btn-sm" href="mailto:comercial@bioflux.app?subject=Quero%20agendar%20uma%20demonstra%C3%A7%C3%A3o%20do%20BioFlux">Agendar demonstração</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="conteudo">
+
+    <!-- ============ Hero ============ -->
+    <section class="hero" id="topo" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <h1 id="hero-title">Zero insumo vencido no lixo. Tudo rastreado para a ANVISA.</h1>
+          <p class="lead">O BioFlux registra cada lote na entrada, mostra o que vence primeiro (FEFO), avisa antes de faltar e acompanha a temperatura das geladeiras de reagentes. Sem planilha, sem conferência de madrugada.</p>
+          <div class="hero-cta">
+            <a class="btn btn-primary btn-lg" href="../#/criar-conta">Testar gratuitamente por 14 dias</a>
+            <a class="btn btn-ghost btn-lg" href="../#/entrar">Ver painel na prática</a>
+          </div>
+          <ul class="hero-facts">
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Sem cartão de crédito no teste</li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Importa sua planilha atual</li>
+          </ul>
+        </div>
+
+        <!-- Mockup do painel: tabela real, filtrável -->
+        <figure class="panel" aria-labelledby="panel-cap">
+          <div class="panel-bar">
+            <div class="panel-title">
+              <b id="panel-cap">Estoque da Unidade Centro</b>
+              <span class="mono">Hoje, 05/12/2026</span>
+            </div>
+            <div class="filters" role="group" aria-label="Filtrar insumos">
+              <button type="button" class="chip" aria-pressed="true" data-filter="todos">Todos</button>
+              <button type="button" class="chip" aria-pressed="false" data-filter="vencendo">Vencendo em 30 dias</button>
+              <button type="button" class="chip" aria-pressed="false" data-filter="baixo">Estoque baixo</button>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="stock">
+              <caption class="sr-only">Insumos ordenados pela validade mais próxima (FEFO)</caption>
+              <thead>
+                <tr><th scope="col">Insumo</th><th scope="col">Lote</th><th scope="col">Validade</th><th scope="col" class="num">Saldo</th><th scope="col">Status</th></tr>
+              </thead>
+              <tbody>
+                <tr data-tags="vencendo" style="--life:8%">
+                  <th scope="row"><span class="item">Reagente Hemograma</span><span class="sub">Diluente isotônico, 20 L</span></th>
+                  <td class="mono">HMG-24117</td>
+                  <td><span class="mono">14/12/2026</span><span class="life" aria-hidden="true"><i></i></span></td>
+                  <td class="num mono">3 fr</td>
+                  <td><span class="badge warn">Vence em 9 dias</span></td>
+                </tr>
+                <tr data-tags="vencendo" style="--life:18%">
+                  <th scope="row"><span class="item">Ácido Hialurônico</span><span class="sub">Seringa 1 mL</span></th>
+                  <td class="mono">AH-3381-B</td>
+                  <td><span class="mono">28/12/2026</span><span class="life" aria-hidden="true"><i></i></span></td>
+                  <td class="num mono">6 un</td>
+                  <td><span class="badge warn">Vence em 23 dias</span></td>
+                </tr>
+                <tr data-tags="baixo" style="--life:46%">
+                  <th scope="row"><span class="item">Luva Nitrílica M</span><span class="sub">Caixa com 100</span></th>
+                  <td class="mono">LN-90215</td>
+                  <td><span class="mono">15/03/2027</span><span class="life" aria-hidden="true"><i></i></span></td>
+                  <td class="num mono">0 cx</td>
+                  <td><span class="badge crit">Ruptura</span></td>
+                </tr>
+                <tr data-tags="baixo" style="--life:58%">
+                  <th scope="row"><span class="item">Tubo EDTA K2</span><span class="sub">4 mL, caixa com 100</span></th>
+                  <td class="mono">TB-55102</td>
+                  <td><span class="mono">02/05/2027</span><span class="life" aria-hidden="true"><i></i></span></td>
+                  <td class="num mono">4 cx</td>
+                  <td><span class="badge warn">Abaixo do mínimo</span></td>
+                </tr>
+                <tr data-tags="" style="--life:79%">
+                  <th scope="row"><span class="item">Reagente Glicose GOD-PAP</span><span class="sub">Frasco 500 mL, 2 a 8 °C</span></th>
+                  <td class="mono">GL-77310</td>
+                  <td><span class="mono">20/08/2027</span><span class="life" aria-hidden="true"><i></i></span></td>
+                  <td class="num mono">12 fr</td>
+                  <td><span class="badge ok">Lote regular</span></td>
+                </tr>
+                <tr data-tags="" style="--life:88%">
+                  <th scope="row"><span class="item">Lidocaína 2% com epinefrina</span><span class="sub">Tubete 1,8 mL</span></th>
+                  <td class="mono">LD-12088</td>
+                  <td><span class="mono">11/10/2027</span><span class="life" aria-hidden="true"><i></i></span></td>
+                  <td class="num mono">40 un</td>
+                  <td><span class="badge ok">Lote regular</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <figcaption class="panel-foot">
+            <span data-count aria-live="polite">Mostrando 6 de 6 insumos</span>
+            <span>Ordenado por validade: o primeiro a vencer é o primeiro a sair.</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ============ Dores ============ -->
+    <section class="section" aria-labelledby="dores-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="dores-title">Onde o estoque de saúde costuma falhar</h2>
+          <p>Os três problemas que mais aparecem quando o controle depende de planilha, caderno e memória.</p>
+        </header>
+
+        <div class="pains">
+          <article class="pain">
+            <h3>Insumo vencido indo para o descarte</h3>
+            <p>Lotes novos são usados antes dos antigos, que vencem esquecidos no fundo da geladeira. O prejuízo só aparece no inventário.</p>
+            <div class="evidence" aria-label="Exemplo de registro">
+              <span class="mono">Lote CRP-0921</span>
+              <span>Descartado: 4 kits, venceu há 3 dias</span>
+            </div>
+          </article>
+          <article class="pain">
+            <h3>Não conformidade na auditoria sanitária</h3>
+            <p>Na inspeção, falta comprovar de qual lote veio o reagente usado em cada exame, e a temperatura de armazenamento não tem registro.</p>
+            <div class="evidence" aria-label="Exemplo de registro">
+              <span class="mono">Item 7.3</span>
+              <span>Sem registro de temperatura da geladeira 2</span>
+            </div>
+          </article>
+          <article class="pain">
+            <h3>Falta de material no dia do procedimento</h3>
+            <p>O paciente está na cadeira e a caixa de luvas ou o anestésico acabou. Ninguém percebeu que o saldo estava abaixo do mínimo.</p>
+            <div class="evidence" aria-label="Exemplo de registro">
+              <span class="mono">Agenda 14h30</span>
+              <span>Procedimento remarcado por falta de insumo</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Recursos (bento) ============ -->
+    <section class="section section-alt" id="recursos" aria-labelledby="recursos-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="recursos-title">Feito para quem guarda reagente, anestésico e EPI</h2>
+          <p>Quatro rotinas que o BioFlux assume para a sua equipe.</p>
+        </header>
+
+        <div class="bento">
+          <article class="tile tile-fefo">
+            <div class="tile-text">
+              <h3>Alerta automático de validade</h3>
+              <p>A regra FEFO (primeiro a vencer, primeiro a sair) indica qual lote usar na baixa. Você recebe aviso 30, 15 e 7 dias antes do vencimento.</p>
+            </div>
+            <ol class="fefo" aria-label="Exemplo de fila FEFO para Reagente PCR">
+              <li class="next"><span class="mono">PCR-1187</span><span>vence 19/12/2026</span><span class="badge warn">Usar primeiro</span></li>
+              <li><span class="mono">PCR-1240</span><span>vence 03/02/2027</span><span class="badge neutral">Em seguida</span></li>
+              <li><span class="mono">PCR-1302</span><span>vence 27/04/2027</span><span class="badge neutral">Reserva</span></li>
+            </ol>
+          </article>
+
+          <article class="tile tile-scan">
+            <div class="tile-text">
+              <h3>Baixa por código de barras ou QR Code</h3>
+              <p>Aponte a câmera do celular ou o leitor USB para a embalagem e o lote é identificado. A baixa leva segundos.</p>
+            </div>
+            <div class="scan" aria-hidden="true">
+              <div class="barcode"></div>
+              <span class="mono">7 891234 567895</span>
+            </div>
+          </article>
+
+          <article class="tile tile-rooms">
+            <div class="tile-text">
+              <h3>Várias salas e geladeiras</h3>
+              <p>Cada consultório, almoxarifado e geladeira tem seu saldo próprio, com faixa de temperatura e registro de leitura.</p>
+            </div>
+            <ul class="rooms" aria-label="Exemplo de locais de armazenamento">
+              <li><span>Geladeira de reagentes 1</span><span class="mono">4,2 °C</span><span class="badge ok">Na faixa</span></li>
+              <li><span>Geladeira de reagentes 2</span><span class="mono">8,9 °C</span><span class="badge crit">Fora da faixa</span></li>
+              <li><span>Consultório 3</span><span class="mono">22 °C</span><span class="badge ok">Na faixa</span></li>
+            </ul>
+          </article>
+
+          <article class="tile tile-trace">
+            <div class="tile-text">
+              <h3>Rastreabilidade por lote e por paciente ou exame</h3>
+              <p>Do fornecedor ao paciente: cada baixa guarda lote, validade, responsável e o exame ou procedimento em que o insumo foi usado.</p>
+            </div>
+            <ol class="chain" aria-label="Exemplo de cadeia de rastreabilidade">
+              <li><small>Entrada</small><b>NF 18.442</b><span class="mono">Lote GL-77310</span></li>
+              <li><small>Armazenado</small><b>Geladeira 1</b><span class="mono">2–8 °C</span></li>
+              <li><small>Baixa</small><b>Téc. Rafael N.</b><span class="mono">05/12 08:14</span></li>
+              <li><small>Uso</small><b>Glicemia de jejum</b><span class="mono">Pedido 55120</span></li>
+            </ol>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Rastreabilidade, segurança e prova social ============ -->
+    <section class="section" id="rastreabilidade" aria-labelledby="rast-title">
+      <div class="wrap trace-grid">
+        <div>
+          <header class="section-head">
+            <h2 id="rast-title">Rastreabilidade pronta para a inspeção</h2>
+            <p>Na visita da vigilância sanitária, você encontra a resposta em segundos, partindo do lote ou do paciente.</p>
+          </header>
+
+          <div class="tabs">
+            <div role="tablist" aria-label="Consultar rastreabilidade">
+              <button type="button" role="tab" id="tab-lote" aria-controls="painel-lote" aria-selected="true">Por lote</button>
+              <button type="button" role="tab" id="tab-paciente" aria-controls="painel-paciente" aria-selected="false" tabindex="-1">Por paciente ou exame</button>
+            </div>
+            <div role="tabpanel" id="painel-lote" aria-labelledby="tab-lote" tabindex="0">
+              <p class="query"><span class="mono">Lote GL-77310</span><span>Reagente Glicose GOD-PAP</span></p>
+              <dl class="record">
+                <div><dt>Recebido</dt><dd><span class="mono">28/11/2026</span>, NF 18.442, Distribuidora Lab Sul</dd></div>
+                <div><dt>Armazenamento</dt><dd>Geladeira 1, 31 leituras entre <span class="mono">3,8</span> e <span class="mono">5,1 °C</span></dd></div>
+                <div><dt>Usado em</dt><dd>212 exames de glicemia, de <span class="mono">29/11</span> a <span class="mono">05/12</span></dd></div>
+                <div><dt>Saldo</dt><dd>12 frascos, validade <span class="mono">20/08/2027</span></dd></div>
+              </dl>
+            </div>
+            <div role="tabpanel" id="painel-paciente" aria-labelledby="tab-paciente" tabindex="0" hidden>
+              <p class="query"><span class="mono">Pedido 55120</span><span>Glicemia de jejum</span></p>
+              <dl class="record">
+                <div><dt>Coleta</dt><dd>Tubo fluoreto, lote <span class="mono">TF-40318</span>, validade <span class="mono">09/2027</span></dd></div>
+                <div><dt>Reagente</dt><dd>Glicose GOD-PAP, lote <span class="mono">GL-77310</span></dd></div>
+                <div><dt>Responsável</dt><dd>Téc. Rafael N., <span class="mono">05/12/2026 08:14</span></dd></div>
+                <div><dt>Equipamento</dt><dd>Analisador bioquímico BQ-02</dd></div>
+              </dl>
+            </div>
+          </div>
+        </div>
+
+        <div class="trust">
+          <ul class="seals">
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.3 7.5 9.5 4.4-1.2 7.5-4.9 7.5-9.5V6z"/><path d="m8.8 12 2.2 2.2 4.2-4.4"/></svg>
+              <div><b>Adequado à LGPD</b><span>Dados criptografados, acesso por nível de permissão e registro de cada ação.</span></div>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6M10 4v5.5L5 18a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-8.5V4"/><path d="M7.5 15h9"/></svg>
+              <div><b>Rastreabilidade ANVISA</b><span>Histórico por lote alinhado à RDC 786/2023 para laboratórios clínicos.</span></div>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M9 4v16"/></svg>
+              <div><b>Backup diário</b><span>Cópia automática e exportação em planilha quando quiser.</span></div>
+            </li>
+          </ul>
+
+          <figure class="quote">
+            <blockquote>
+              <p>Antes, a gente descobria o reagente vencido quando ia usar. Hoje, a equipe abre o dia vendo o que vence na semana, e a última inspeção levou vinte minutos.</p>
+            </blockquote>
+            <figcaption>
+              <span class="avatar" aria-hidden="true">HP</span>
+              <span><b>Helena Prado</b>Gestora de laboratório de análises clínicas</span>
+            </figcaption>
+            <p class="note">Depoimento ilustrativo.</p>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Planos ============ -->
+    <section class="section section-alt" id="planos" aria-labelledby="planos-title">
+      <div class="wrap">
+        <header class="section-head section-head-row">
+          <div>
+            <h2 id="planos-title">Planos</h2>
+            <p>Todos com 14 dias grátis, sem fidelidade e com importação da sua planilha.</p>
+          </div>
+          <div class="billing" role="group" aria-label="Período de cobrança">
+            <button type="button" aria-pressed="true" data-billing="mensal">Mensal</button>
+            <button type="button" aria-pressed="false" data-billing="anual">Anual <span class="save">2 meses grátis</span></button>
+          </div>
+        </header>
+
+        <div class="plans">
+          <article class="plan">
+            <h3>Consultório</h3>
+            <p class="plan-for">Consultório médico ou odontológico com uma sala.</p>
+            <p class="price"><span class="cur">R$</span><span class="val" data-monthly="149" data-annual="124">149</span><span class="per">/mês</span></p>
+            <p class="billed" data-billed>Cobrado mensalmente</p>
+            <a class="btn btn-ghost btn-block" href="../#/criar-conta">Começar teste grátis</a>
+            <ul class="feat">
+              <li>Até 300 itens cadastrados</li>
+              <li>1 local de armazenamento</li>
+              <li>2 usuários</li>
+              <li>Alertas de validade e estoque mínimo</li>
+            </ul>
+          </article>
+
+          <article class="plan plan-main" aria-labelledby="plano-clinica">
+            <p class="plan-tag">Mais escolhido por clínicas</p>
+            <h3 id="plano-clinica">Clínica Pequena</h3>
+            <p class="plan-for">Clínica com várias salas e equipe de enfermagem.</p>
+            <p class="price"><span class="cur">R$</span><span class="val" data-monthly="289" data-annual="241">289</span><span class="per">/mês</span></p>
+            <p class="billed" data-billed>Cobrado mensalmente</p>
+            <a class="btn btn-primary btn-block" href="../#/criar-conta">Começar teste grátis</a>
+            <ul class="feat">
+              <li>Até 1.500 itens cadastrados</li>
+              <li>Até 6 salas e geladeiras</li>
+              <li>10 usuários com níveis de permissão</li>
+              <li>Leitura por código de barras e QR Code</li>
+              <li>Registro de temperatura</li>
+            </ul>
+          </article>
+
+          <article class="plan">
+            <h3>Laboratório Multi-unidade</h3>
+            <p class="plan-for">Laboratório com postos de coleta e mais de uma unidade.</p>
+            <p class="price"><span class="cur">R$</span><span class="val" data-monthly="690" data-annual="575">690</span><span class="per">/mês</span></p>
+            <p class="billed" data-billed>Cobrado mensalmente</p>
+            <a class="btn btn-ghost btn-block" href="mailto:comercial@bioflux.app?subject=Plano%20Laborat%C3%B3rio%20Multi-unidade">Falar com a equipe</a>
+            <ul class="feat">
+              <li>Itens e locais ilimitados</li>
+              <li>Unidades e postos de coleta</li>
+              <li>Rastreabilidade por paciente e exame</li>
+              <li>Transferência entre unidades</li>
+              <li>Suporte prioritário</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ FAQ ============ -->
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="wrap faq-grid">
+        <header class="section-head">
+          <h2 id="faq-title">Perguntas frequentes</h2>
+          <p>Não achou sua dúvida? Escreva para <a href="mailto:suporte@bioflux.app">suporte@bioflux.app</a>.</p>
+        </header>
+        <div class="faq">
+          <details>
+            <summary>Consigo importar a planilha que uso hoje?</summary>
+            <p>Sim. Envie o arquivo em Excel ou CSV e o BioFlux reconhece nome, lote, validade e saldo. Durante o teste, nossa equipe ajuda a ajustar as colunas.</p>
+          </details>
+          <details>
+            <summary>O sistema atende às exigências da ANVISA?</summary>
+            <p>O BioFlux mantém o histórico de cada lote (entrada, armazenamento, uso e descarte) e o registro de temperatura que as inspeções pedem. A responsabilidade técnica continua sendo do laboratório ou da clínica, mas a documentação fica pronta para consulta.</p>
+          </details>
+          <details>
+            <summary>Preciso de leitor de código de barras?</summary>
+            <p>Não. A câmera do celular faz a leitura. Se preferir, qualquer leitor USB que funcione como teclado também serve.</p>
+          </details>
+          <details>
+            <summary>Como funciona o controle de temperatura?</summary>
+            <p>Cada geladeira tem uma faixa definida, por exemplo 2 a 8 °C. A equipe registra as leituras no celular e o sistema avisa quando uma leitura sai da faixa, indicando os lotes guardados ali.</p>
+          </details>
+          <details>
+            <summary>Meus dados ficam seguros?</summary>
+            <p>Os dados são criptografados, cada pessoa da equipe tem um nível de acesso e toda ação fica registrada. Você pode exportar tudo a qualquer momento, e o backup é diário.</p>
+          </details>
+          <details>
+            <summary>O que acontece depois dos 14 dias de teste?</summary>
+            <p>Você escolhe um plano e continua de onde parou. Se não quiser continuar, a conta é pausada e os dados ficam disponíveis para exportação por 30 dias.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CTA final ============ -->
+    <section class="closing" aria-labelledby="closing-title">
+      <div class="wrap closing-inner">
+        <h2 id="closing-title">Comece pelo que vence esta semana.</h2>
+        <p>Cadastre seus lotes no teste gratuito e veja, no primeiro dia, o que precisa sair da prateleira primeiro.</p>
+        <div class="hero-cta">
+          <a class="btn btn-light btn-lg" href="../#/criar-conta">Testar gratuitamente por 14 dias</a>
+          <a class="btn btn-outline-light btn-lg" href="mailto:comercial@bioflux.app?subject=Quero%20agendar%20uma%20demonstra%C3%A7%C3%A3o%20do%20BioFlux">Agendar demonstração</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ Rodapé ============ -->
+  <footer class="footer">
+    <div class="wrap footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#topo" aria-label="BioFlux, voltar ao início">
+          <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M11 8v9.5a5 5 0 0 0 10 0V8M9 8h14"/></svg>
+          <span>BioFlux</span>
+        </a>
+        <p>Controle de estoque para clínicas médicas, odontológicas e laboratórios de análises clínicas.</p>
+      </div>
+      <nav aria-label="Produto">
+        <h2>Produto</h2>
+        <ul>
+          <li><a href="#recursos">Recursos</a></li>
+          <li><a href="#rastreabilidade">Rastreabilidade</a></li>
+          <li><a href="#planos">Planos</a></li>
+          <li><a href="../#/entrar">Entrar</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Ajuda">
+        <h2>Ajuda</h2>
+        <ul>
+          <li><a href="#faq">Perguntas frequentes</a></li>
+          <li><a href="mailto:suporte@bioflux.app">suporte@bioflux.app</a></li>
+          <li><a href="mailto:comercial@bioflux.app">comercial@bioflux.app</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Legal">
+        <h2>Legal</h2>
+        <ul>
+          <li><a href="../#/termos">Termos de Serviço</a></li>
+          <li><a href="../#/privacidade">Política de Privacidade</a></li>
+          <li><a href="mailto:privacidade@bioflux.app">Encarregado de dados (DPO)</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div class="wrap footer-base">
+      <p>© 2026 BioFlux. Todos os direitos reservados.</p>
+    </div>
+  </footer>
+
+  <script src="script.js" defer></script>
+</body>
+</html>
